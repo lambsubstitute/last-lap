@@ -1,6 +1,6 @@
 import { RACES, PERKS, ENDING, RESULT_LINES } from './content.js';
 import * as S from './sim.js';
-import { scene } from './draw.js';
+import { render, TARGET } from './draw.js';
 
 const $ = id => document.getElementById(id), g = $('c').getContext('2d'), KEY = 'lastLap.v1';
 const clean = d => ({ medals: {}, best: {}, fails: {}, perk: 'roller', sound: true, ...(d && typeof d === 'object' ? d : {}) });
@@ -8,9 +8,9 @@ let save; try { save = clean(JSON.parse(localStorage.getItem(KEY))); } catch { s
 if (!PERKS.some(p => p.id === save.perk)) save.perk = 'roller';   // older saves had other perks
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } };
 
-let state = S.createRace(RACES[0]), mode = 'menu', acc = 0, last = 0, W, H, flash = '', flashT = 0, gun = false, tries = 0, wasBonk = false, legNow = 0;
+let state = S.createRace(RACES[0]), mode = 'menu', acc = 0, last = 0, W, H, D = 1, flash = '', flashT = 0, gun = false, tries = 0, wasBonk = false, legNow = 0;
 const view = { time: 0, phase: 0 };
-const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
+const MEDAL = { 1: '<span class="badge b1">1ST</span>', 2: '<span class="badge b2">2ND</span>', 3: '<span class="badge b3">3RD</span>' };
 const ord = n => n + (['th', 'st', 'nd', 'rd'][n] ?? 'th');
 
 let ac;
@@ -27,7 +27,7 @@ function say(t, sec = 1) { flash = t; flashT = sec; }
 
 function show(html, handlers = {}) {
   $('screen').innerHTML = `<div class="card">${html}</div>`; $('screen').hidden = false; $('screen').scrollTop = 0;
-  $('hud').hidden = $('pads').hidden = true; flash = ''; mode = 'menu';
+  $('quit').hidden = $('pads').hidden = true; flash = ''; mode = 'menu';
   for (const [id, fn] of Object.entries(handlers)) $(id).onclick = fn;
 }
 function title() {
@@ -42,7 +42,7 @@ const open = i => i === 0 || !!save.medals[RACES[i - 1].id];
 function ladder() {
   const done = !!save.medals[RACES.at(-1).id];
   show(`<h2>The ladder</h2><p class="dim">Finish in the top three to unlock the next race.</p>
-    ${RACES.map((r, i) => `<button class="race" id="r${i}" ${open(i) ? '' : 'disabled'}><em>${MEDAL[save.medals[r.id]] ?? (open(i) ? '🏃' : '🔒')}</em><b>${r.name}<small>${r.tag}${save.best[r.id] ? ` · Best ${S.fmtTime(save.best[r.id])}` : ''}</small></b></button>`).join('')}
+    ${RACES.map((r, i) => `<button class="race" id="r${i}" ${open(i) ? '' : 'disabled'}>${MEDAL[save.medals[r.id]] ?? (open(i) ? '<span class="badge go">GO</span>' : '<span class="badge">LOCK</span>')}<b>${r.name}<small>${r.tag}${save.best[r.id] ? ` · Best ${S.fmtTime(save.best[r.id])}` : ''}</small></b></button>`).join('')}
     ${done ? '<button class="btn" id="end">See the ending</button>' : ''}<button class="btn alt" id="back">Back</button>`,
     { back: title, ...(done ? { end: ending } : {}), ...Object.fromEntries(RACES.map((_, i) => [`r${i}`, () => brief(i)])) });
 }
@@ -58,10 +58,8 @@ function start(i) {
   const r = RACES[i];
   state = S.createRace(r, { perk: save.perk, help: Math.min(3, Math.floor((save.fails[r.id] ?? 0) / 2)), seed: (Date.now() % 9999) + ++tries });
   state.index = i; gun = wasBonk = false; legNow = 0; acc = 0; view.phase = 0; mode = 'race';
-  $('screen').hidden = true; $('hud').hidden = $('pads').hidden = false;
+  $('screen').hidden = true; $('quit').hidden = $('pads').hidden = false;
   document.activeElement?.blur();
-  $('map').style.background = `linear-gradient(90deg,${S.layout(r).map(l => `${{ swim: '#2f7fb8', bike: '#6b7280', run: '#10203fd9' }[l.sport]} ${l.from / state.len * 100}% ${l.to / state.len * 100}%`).join(',')})`;
-  $('map').innerHTML = state.rivals.map(x => `<i style="background:${x.shirt}"></i>`).join('') + '<i style="background:#ffd23f;width:16px;height:16px;top:-4px"></i>';
   say('On your marks', 1.5); beep(330, .15);
 }
 function finish() {
@@ -83,7 +81,7 @@ function finish() {
   beep(medal ? 880 : 220, .4, .08, 'triangle');
 }
 function ending() {
-  show(`<p style="font-size:64px;margin:0">${MEDAL[save.medals[RACES.at(-1).id]] ?? '🏅'}</p><h2>${ENDING.title}</h2><p>${ENDING.text}</p>
+  show(`<p style="font-size:28px;margin:0 0 8px">${MEDAL[save.medals[RACES.at(-1).id]] ?? ''}</p><h2>${ENDING.title}</h2><p>${ENDING.text}</p>
     <table>${RACES.map(r => `<tr><td>${MEDAL[save.medals[r.id]] ?? ''}</td><td>${r.name}</td><td>${save.best[r.id] ? S.fmtTime(save.best[r.id]) : ''}</td></tr>`).join('')}</table>
     <p class="gold"><b>${ENDING.sign}</b></p><button class="btn" id="back">Run again</button>`, { back: ladder });
 }
@@ -120,29 +118,15 @@ $('quit').onclick = ladder;
 addEventListener('contextmenu', e => e.preventDefault());
 
 function resize() {
-  const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
-  $('c').width = W * d; $('c').height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  D = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  $('c').width = Math.round(W * D); $('c').height = Math.round(H * D);
 }
 addEventListener('resize', resize); resize();
 
-function hud() {
-  const { me, race } = state;
-  $('place').textContent = ord(S.place(state));
-  $('clock').textContent = S.fmtTime(S.shownTime(race, me.finish ?? state.t));
-  const { leg, m } = S.shownDist(race, me.x), many = race.legs.length > 1, km = leg.shownM >= 10000;
-  const fmt = v => km ? `${(v / 1000).toFixed(1)}` : `${Math.round(v)}`;
-  $('dist').textContent = `${many ? { swim: 'Swim', bike: 'Bike', run: 'Run' }[leg.sport] + ' · ' : ''}${fmt(m)} / ${fmt(leg.shownM)} ${km ? 'km' : 'm'}`;
-  const e = Math.min(1, me.energy / 100);
-  $('energy').style.transform = `scaleX(${e})`; $('energy').style.background = e > .4 ? '#37b86b' : e > .18 ? '#d08a2a' : '#c8402f';
-  $('elabel').textContent = me.bonk ? 'Out of puff! Slow down' : me.drafting && leg.sport === 'bike' ? 'Too close! Pass or drop back, no drafting' : me.drafting ? 'Energy · tucked in, saving puff' : 'Energy';
-  $('needle').style.left = `${Math.min(100, me.cad / 7 * 100)}%`;
-  const what = { swim: 'Stroke', bike: 'Pedal', run: 'Foot' }[leg.sport];
-  $('plabel').textContent = state.t < 4 ? 'Tap speed: green is good' : me.cad > 5.25 ? `${what} speed: too hot` : me.rhythm > .75 ? `${what} speed · smooth` : `${what} speed · keep it even`;
-  const dots = $('map').children; state.rivals.forEach((r, i) => { dots[i].style.left = `${Math.min(100, r.x / state.len * 100)}%`; });
-  dots[state.rivals.length].style.left = `${Math.min(100, me.x / state.len * 100)}%`;
-  const swim = leg.sport === 'swim';
-  $('jlabel').textContent = swim ? 'DIVE' : leg.sport === 'bike' ? 'HOP' : 'JUMP';
-  $('jump').disabled = swim && (me.dived || state.t > .6) || me.finish !== null;
+function hud() {   // the rest of the HUD is drawn on the canvas, in draw.js
+  const { me } = state, sport = S.legAt(state.race, me.x).sport;
+  $('jlabel').textContent = sport === 'swim' ? 'DIVE' : sport === 'bike' ? 'HOP' : 'JUMP';
+  $('jump').disabled = sport === 'swim' && (me.dived || state.t > .6) || me.finish !== null;
 }
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000 || 0); last = now; view.time += dt;
@@ -167,8 +151,12 @@ function frame(now) {
     hud();
     if (state.over) finish();
   } else { state.me.x = (state.me.x + dt * 5) % (state.len * .9); state.me.v = 6; view.phase += dt * 7; }
-  flashT -= dt; $('msg').textContent = flashT > 0 ? flash : '';
-  scene(g, W, H, state, view);
+  flashT -= dt;
+  const shown = flashT > 0 ? flash : '';
+  if ($('msg').textContent !== shown) $('msg').textContent = shown;   // for screen readers
+  const quitW = mode === 'race' ? $('quit').getBoundingClientRect().width + 12 : 0;
+  const px = Math.max(1, Math.round(Math.min(W * D, H * D) / TARGET));
+  render(g, $('c').width, $('c').height, state, view, { racing: mode === 'race', flash: shown, reserve: quitW * D / px });
   requestAnimationFrame(frame);
 }
 // testing helper: peek at the race, or unlock the ladder

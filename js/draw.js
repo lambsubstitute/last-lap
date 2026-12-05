@@ -1,16 +1,17 @@
 // All the canvas art. Nothing here changes the race.
 import { DANIEL_LOOK } from './content.js';
-import { legAt, inTransition, raceLen, AIR } from './sim.js';
+import { legAt, inTransition, raceLen, AIR, place, shownTime, shownDist, fmtTime } from './sim.js';
+import { PAL, quantize, pxText, textWidth } from './pixel.js';
 
 export const M = 46;               // pixels per game metre at scale 1
 
 const SCENES = {
-  park:    { sky: ['#8fd0f0', '#e4f6ff'], far: '#7fb98a', near: '#5d9e62', ground: '#c9ad7f', edge: '#6fae5d', trees: true },
-  mud:     { sky: ['#8d9db0', '#d3d8da'], far: '#7d8d6c', near: '#5f7348', ground: '#8a7148', edge: '#5f7a43', trees: true },
-  lake:    { sky: ['#9fd3ef', '#eaf7ff'], far: '#6ea979', near: '#4f8f5f', ground: '#2f7fb8', edge: '#d8c79a', trees: true },
-  road:    { sky: ['#9dc3dd', '#eef3f4'], far: '#9aa7b8', near: '#7d8798', ground: '#5c626b', edge: '#b9b3a4', houses: true },
-  track:   { sky: ['#f2b880', '#fde8c8'], far: '#8c9f86', near: '#5c7f62', ground: '#c2553b', edge: '#4f8a52', lanes: true, crowd: 2 },
-  stadium: { sky: ['#1b2450', '#5a4b86'], far: '#2a2f55', near: '#333a6b', ground: '#b8432f', edge: '#2f6f48', lanes: true, crowd: 6, lights: true },
+  park:    { sky: [PAL.sky, PAL.ice], far: PAL.lime, near: PAL.green, ground: PAL.tan, edge: PAL.green, trees: true },
+  mud:     { sky: [PAL.dark, PAL.grey], far: PAL.olive, near: PAL.forest, ground: PAL.cocoa, edge: PAL.forest, trees: true },
+  lake:    { sky: [PAL.sky, PAL.ice], far: PAL.lime, near: PAL.green, ground: PAL.blue, edge: PAL.sand, trees: true },
+  road:    { sky: [PAL.sky, PAL.ice], far: PAL.grey, near: PAL.dark, ground: PAL.dark, edge: PAL.grey, houses: true },
+  track:   { sky: [PAL.peach, PAL.sand], far: PAL.lime, near: PAL.green, ground: PAL.orange, edge: PAL.green, lanes: true, crowd: 2 },
+  stadium: { sky: [PAL.black, PAL.ink], far: PAL.ink, near: PAL.navy, ground: PAL.crimson, edge: PAL.forest, lanes: true, crowd: 6, lights: true },
 };
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
@@ -52,7 +53,7 @@ export function runner(g, o) {
 }
 
 
-const SKINS = ['#e8b48e', '#8d5a3c', '#f1cba7', '#5e3b28'], HAIRS = ['#2b2018', '#8a5a2b', '#b9b2a8', '#111'];
+const SKINS = [PAL.skin, PAL.cocoa, PAL.tan, PAL.umber], HAIRS = [PAL.brown, PAL.olive, PAL.grey, PAL.black];
 
 // Head with hair, goggles or helmet. Used by the swimmer and the cyclist.
 function head(g, x, y, r, o, gear) {
@@ -106,7 +107,7 @@ function obstacle(g, type, x, y, s) {
   if (type === 'puddle') f('#5d8fb8cc', () => g.ellipse(0, 0, s * .32, s * .07, 0, 0, 7));
   else if (type === 'pothole') { f('#2a2c30', () => g.ellipse(0, 0, s * .3, s * .07, 0, 0, 7)); f('#4a4e55', () => g.ellipse(0, -s * .015, s * .22, s * .04, 0, 0, 7)); }
   else if (type === 'ditch') f('#3b2a14', () => g.ellipse(0, 0, s * .38, s * .08, 0, 0, 7));
-  else if (type === 'root') { g.strokeStyle = '#6b4c33'; g.lineWidth = s * .05; g.beginPath(); g.moveTo(-s * .3, 0); g.quadraticCurveTo(0, -s * .14, s * .3, 0); g.stroke(); }
+  else if (type === 'root') { g.strokeStyle = PAL.umber; g.lineWidth = s * .05; g.beginPath(); g.moveTo(-s * .3, 0); g.quadraticCurveTo(0, -s * .14, s * .3, 0); g.stroke(); }
   else if (type === 'log') { f('#7b5534', () => g.roundRect(-s * .3, -s * .14, s * .6, s * .14, s * .07)); f('#c49a6c', () => g.ellipse(s * .3, -s * .07, s * .04, s * .07, 0, 0, 7)); }
   else if (type === 'cone') { f('#ff7a1a', () => { g.moveTo(-s * .08, 0); g.lineTo(0, -s * .26); g.lineTo(s * .08, 0); }); f('#fff', () => g.rect(-s * .05, -s * .14, s * .1, s * .04)); }
   else if (type === 'kerb') { for (let i = 0; i < 4; i++) f(i % 2 ? '#fff' : '#d8342b', () => g.rect(-s * .24 + i * s * .12, -s * .07, s * .12, s * .07)); }
@@ -118,13 +119,13 @@ function obstacle(g, type, x, y, s) {
   }
   g.restore();
 }
-export function scene(g, W, H, state, view) {
+function scene(g, W, H, state, view) {
   const { race } = state, me = state.me, len = raceLen(race), myLeg = legAt(race, me.x);
   const sc = SCENES[{ swim: 'lake', bike: 'road', run: race.scene }[myLeg.sport]];
-  const k = Math.max(.62, Math.min(1.25, Math.min(W / 800, H / 620)));
+  const k = Math.max(.22, Math.min(W / 800, H / 620) * 1.1);   // W and H are low-res pixels here
   view.zoom ??= 1;
   view.zoom += (({ swim: 1.1, bike: .5, run: 1 })[myLeg.sport] - view.zoom) * .06;   // zoom out on the bike to see potholes coming
-  const top = H * .52, bot = H * .79, mid = (top + bot) / 2;
+  const tall = H > W * 1.3, top = H * (tall ? .44 : .52), bot = H * (tall ? .74 : .79), mid = (top + bot) / 2;
   // lanes slant so runners level with each other can all be seen (less on narrow phones)
   const tilt = .8 * Math.min(1, W / 700), slant = y => (mid - y) * tilt;
   const n = state.rivals.length + 1, laneY = l => top + 8 * k + (bot - top) * (l + .85) / n;
@@ -146,15 +147,15 @@ export function scene(g, W, H, state, view) {
   } else strip(.35, 150 * k, (x, n) => {
     const h = hash(n);
     if (sc.houses) {
-      const hh = (70 + 70 * h) * k, w = 130 * k; g.fillStyle = ['#b5684f', '#d8c3a0', '#8a94a8', '#c98f6b'][Math.floor(h * 4)]; g.fillRect(x, top - hh, w, hh);
-      g.fillStyle = '#5a4b4b'; g.beginPath(); g.moveTo(x - 6, top - hh); g.lineTo(x + w / 2, top - hh - 34 * k); g.lineTo(x + w + 6, top - hh); g.fill();
-      g.fillStyle = '#fff4c8'; for (let i = 0; i < 3; i++) g.fillRect(x + (16 + i * 40) * k, top - hh + 16 * k, 20 * k, 24 * k);
+      const hh = (70 + 70 * h) * k, w = 130 * k; g.fillStyle = [PAL.cocoa, PAL.tan, PAL.lilac, PAL.peach][Math.floor(h * 4)]; g.fillRect(x, top - hh, w, hh);
+      g.fillStyle = PAL.maroon; g.beginPath(); g.moveTo(x - 6, top - hh); g.lineTo(x + w / 2, top - hh - 34 * k); g.lineTo(x + w + 6, top - hh); g.fill();
+      g.fillStyle = PAL.sand; for (let i = 0; i < 3; i++) g.fillRect(x + (16 + i * 40) * k, top - hh + 16 * k, 20 * k, 24 * k);
     } else if (sc.trees) {
-      g.fillStyle = '#6b4c33'; g.fillRect(x - 6 * k, top - 60 * k, 12 * k, 60 * k);
+      g.fillStyle = PAL.umber; g.fillRect(x - 6 * k, top - 60 * k, 12 * k, 60 * k);
       g.fillStyle = sc.near; g.beginPath(); g.arc(x, top - (80 + 30 * h) * k, (38 + 18 * h) * k, 0, 7); g.arc(x + 26 * k, top - 70 * k, 30 * k, 0, 7); g.fill();
     }
   });
-  if (sc.lights) strip(.2, 420, x => { g.fillStyle = '#222848'; g.fillRect(x, 0, 6, top * .5); g.fillStyle = '#fffbe0'; g.fillRect(x - 32, top * .06, 70, 24); });
+  if (sc.lights) strip(.2, 420, x => { g.fillStyle = PAL.dark; g.fillRect(x, 0, 6, top * .5); g.fillStyle = PAL.white; g.fillRect(x - 32, top * .06, 70, 24); });
 
   // ground: each leg has its own surface
   g.fillStyle = sc.edge; g.fillRect(0, top, W, H - top);
@@ -166,9 +167,8 @@ export function scene(g, W, H, state, view) {
   }
   for (const t of race.terrain ?? []) {
     const a = sx(t.from), b = sx(t.to); if (b < 0 || a > W) continue;
-    g.fillStyle = { mud: '#4d371d', hill: '#ffffff20', down: '#ffffff12', wind: '#ffffff18' }[t.type]; g.fillRect(a, top + 8 * k, b - a, bot - top);
-    g.fillStyle = '#fff'; g.font = `800 ${18 * k}px system-ui`; g.textAlign = 'left';
-    g.fillText({ mud: 'MUD', hill: 'UPHILL ▲', down: 'DOWNHILL ▼', wind: 'HEADWIND' }[t.type], Math.max(a, 8) + 8, top + 28 * k);
+    g.fillStyle = { mud: PAL.brown, hill: '#ffffff20', down: '#ffffff12', wind: '#ffffff18' }[t.type]; g.fillRect(a, top + 8 * k, b - a, bot - top);
+    pxText(g, { mud: 'MUD', hill: 'UPHILL ▲', down: 'DOWNHILL ▼', wind: 'HEADWIND' }[t.type], Math.max(a, 2) + 3, top + 4, { outline: PAL.black });
   }
   const now = (race.terrain ?? []).find(t => me.x >= t.from && me.x < t.to)?.type;
   g.strokeStyle = sc.lanes && myLeg.sport === 'run' ? '#fffb' : '#ffffff38'; g.lineWidth = 2 * k;
@@ -177,12 +177,12 @@ export function scene(g, W, H, state, view) {
   for (let m = len / 10; m < len - 1; m += len / 10) {
     const x = sx(m); if (x < -60 || x > W + 60) continue;
     g.fillStyle = '#fff'; g.fillRect(x, top - 34 * k, 4, 42 * k); g.fillStyle = '#d8342b'; g.fillRect(x, top - 38 * k, 44 * k, 20 * k);
-    g.fillStyle = '#fff'; g.font = `700 ${12 * k}px system-ui`; g.textAlign = 'left'; g.fillText(`${Math.round(m / len * 100)}%`, x + 6, top - 23 * k);
+    pxText(g, `${Math.round(m / len * 100)}%`, x + 2, top - 37 * k + 2);
   }
   const banner = (m, text, col = '#d8342b') => {
     const x = sx(m); if (x < -300 || x > W + 300) return;
     g.fillStyle = col; g.fillRect(x - 70 * k, top - 100 * k, 140 * k, 36 * k); g.fillStyle = '#eee'; g.fillRect(x - 70 * k, top - 64 * k, 6, 72 * k); g.fillRect(x + 66 * k, top - 64 * k, 6, 72 * k);
-    g.fillStyle = '#fff'; g.font = `800 ${20 * k}px system-ui`; g.textAlign = 'center'; g.fillText(text, x, top - 75 * k);
+    pxText(g, text, x, top - 98 * k + 2, { align: 'center' });
   };
   const line = m => { const x = sx(m); if (x < -300 || x > W + 300) return; for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x + j * 8 * k + slant(top + (bot - top) * (i + .5) / 12), top + 8 * k + (bot - top) * i / 12, 8 * k, (bot - top) / 12); } };
   line(0); line(len); banner(len, 'FINISH');
@@ -214,14 +214,80 @@ export function scene(g, W, H, state, view) {
     else runner(g, { ...fig, speed: Math.min(b.v, 7) });
     g.restore();
     const ty = y - lift - size * (leg.sport === 'swim' ? .35 : 1.1);
-    if (o.me) { g.fillStyle = '#ffd23f'; g.font = `800 ${13 * k}px system-ui`; g.textAlign = 'center'; g.fillText('DANIEL', x, ty); }
-    else { g.fillStyle = '#fff'; g.strokeStyle = '#10203f'; g.lineWidth = 3; g.font = `700 ${11 * k}px system-ui`; g.textAlign = 'center'; g.strokeText(o.r.name, x, ty); g.fillText(o.r.name, x, ty); }
+    if (view.racing) pxText(g, o.me ? 'DANIEL' : o.r.name, x, ty - 6, { col: o.me ? PAL.gold : PAL.white, align: 'center', outline: PAL.black });
   }
   // warn about the next obstacle before it comes on screen
   const next = (race.obstacles ?? []).find(o => o.x > me.x);
   if (next && me.finish === null) {
     const secs = (next.x - me.x) / Math.max(me.v, 1), x = sx(next.x) + slant(laneY(n - 1));
-    if (secs < 2.5 && x > W - 30) { g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(W - 8, laneY(n - 1) - 30 * k); g.lineTo(W - 44 * k, laneY(n - 1) - 50 * k); g.lineTo(W - 44 * k, laneY(n - 1) - 10 * k); g.fill(); g.fillStyle = '#10203f'; g.font = `900 ${18 * k}px system-ui`; g.textAlign = 'center'; g.fillText('!', W - 30 * k, laneY(n - 1) - 24 * k); }
+    if (secs < 2.5 && x > W - 4) { const y = laneY(n - 1) - 18; g.fillStyle = PAL.gold; g.fillRect(W - 9, y, 7, 9); pxText(g, '!', W - 7, y + 2, { col: PAL.black }); }
   }
   if (now === 'wind') { g.strokeStyle = '#ffffff88'; g.lineWidth = 2; for (let i = 0; i < 16; i++) { const x = W - ((view.time * (500 + i * 17) + i * 197) % (W + 200)), y = H * .2 + (i * 61 % (H * .6)); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 70, y); g.stroke(); } }
+}
+
+// The whole frame: draw small, add the HUD, snap to the palette, then blow it up with hard pixels.
+const off = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+const og = off?.getContext('2d', { willReadFrequently: true });
+if (og) {   // thin lines vanish at this size, so nothing is drawn thinner than one pixel
+  const lw = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'lineWidth');
+  Object.defineProperty(og, 'lineWidth', { get() { return lw.get.call(this); }, set(v) { lw.set.call(this, Math.max(1, v)); } });
+}
+export const TARGET = 180;   // low-res pixels along the short side of the screen
+
+export function render(ctx, Wd, Hd, state, view, ui) {
+  const p = Math.max(1, Math.round(Math.min(Wd, Hd) / TARGET)), lw = Math.ceil(Wd / p), lh = Math.ceil(Hd / p);
+  if (off.width !== lw || off.height !== lh) { off.width = lw; off.height = lh; }
+  og.setTransform(1, 0, 0, 1, 0, 0); og.imageSmoothingEnabled = false;
+  view.racing = ui.racing;
+  scene(og, lw, lh, state, view);
+  if (ui.racing) hud(og, lw, lh, state, ui);
+  if (ui.flash) {
+    const s = Math.max(1, Math.min(3, Math.floor(lw * .92 / (ui.flash.length * 4))));
+    pxText(og, ui.flash, lw / 2, lh * .3, { s, align: 'center', outline: PAL.black });
+  }
+  og.putImageData(quantize(og.getImageData(0, 0, lw, lh)), 0, 0);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, lw * p, lh * p);
+  return p;
+}
+
+const ord = n => n + (['TH', 'ST', 'ND', 'RD'][n] ?? 'TH');
+function bar(g, x, y, w, h, frac, col) {
+  g.fillStyle = PAL.black; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+  g.fillStyle = PAL.ink; g.fillRect(x, y, w, h);
+  g.fillStyle = col; g.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, frac))), h);
+}
+function hud(g, W, H, state, ui) {
+  const { me, race } = state, x0 = 4, w = W - 8, right = W - ui.reserve - 6;
+  const panel = (x, y, ww, hh) => { g.fillStyle = PAL.black; g.fillRect(x - 2, y - 2, ww + 4, hh + 4); g.fillStyle = PAL.ink; g.fillRect(x - 1, y - 1, ww + 2, hh + 2); };
+  const pl = ord(place(state)), clock = fmtTime(shownTime(race, me.finish ?? state.t));
+  panel(x0, 4, textWidth(pl, 2), 10); pxText(g, pl, x0, 4, { s: 2, col: PAL.gold });
+  const cx = x0 + textWidth(pl, 2) + 8;
+  panel(cx, 4, textWidth(clock, 2), 10); pxText(g, clock, cx, 4, { s: 2 });
+  const { leg, m } = shownDist(race, me.x), many = race.legs.length > 1, km = leg.shownM >= 10000;
+  const f = v => km ? (v / 1000).toFixed(1) : Math.round(v);
+  const dist = `${many ? { swim: 'SWIM', bike: 'BIKE', run: 'RUN' }[leg.sport] + ' ' : ''}${f(m)}/${f(leg.shownM)}${km ? 'KM' : 'M'}`;
+  const dx = Math.min(right - textWidth(dist), cx + textWidth(clock, 2) + 8);
+  if (dx > cx + textWidth(clock, 2) + 4) { panel(dx, 7, textWidth(dist), 5); pxText(g, dist, dx, 7); }
+  else { panel(x0, 18, textWidth(dist), 5); pxText(g, dist, x0, 18); }
+  let y = dx > cx + textWidth(clock, 2) + 4 ? 20 : 27;
+  const e = Math.min(1, me.energy / 100);
+  bar(g, x0, y, w, 7, e, e > .4 ? PAL.lime : e > .18 ? PAL.peach : PAL.red);
+  const elabel = me.bonk ? 'OUT OF PUFF! SLOW DOWN' : me.drafting && leg.sport === 'bike' ? 'TOO CLOSE! PASS OR DROP BACK' : me.drafting ? 'TUCKED IN, SAVING PUFF' : 'ENERGY';
+  pxText(g, elabel, x0 + 2, y + 1, { outline: PAL.black });
+  y += 10;
+  // tap speed: blue slow, greens good, orange and red too hot
+  const zones = [[0, 2.5, PAL.navy], [2.5, 3.5, PAL.forest], [3.5, 4.5, PAL.green], [4.5, 5.25, PAL.olive], [5.25, 7, PAL.crimson]];
+  bar(g, x0, y, w, 7, 0, PAL.ink);
+  for (const [a, b, c] of zones) { g.fillStyle = c; g.fillRect(x0 + Math.round(w * a / 7), y, Math.round(w * (b - a) / 7), 7); }
+  const nx = x0 + Math.round(Math.min(1, me.cad / 7) * (w - 2));
+  g.fillStyle = PAL.white; g.fillRect(nx, y - 1, 2, 9);
+  const what = { swim: 'STROKE', bike: 'PEDAL', run: 'FOOT' }[leg.sport];
+  pxText(g, state.t < 4 ? 'TAP SPEED: GREEN IS GOOD' : me.cad > 5.25 ? `${what} SPEED: TOO HOT` : me.rhythm > .75 ? `${what} SPEED: SMOOTH` : `${what} SPEED: KEEP IT EVEN`, x0 + 2, y + 1, { outline: PAL.black });
+  y += 10;
+  // route map: one strip per leg, a dot per runner
+  for (const l of race._legs) { g.fillStyle = { swim: PAL.blue, bike: PAL.dark, run: PAL.ink }[l.sport]; g.fillRect(x0 + Math.round(w * l.from / state.len), y, Math.ceil(w * (l.to - l.from) / state.len), 3); }
+  for (const r of state.rivals) { g.fillStyle = r.shirt; g.fillRect(x0 + Math.round(Math.min(1, r.x / state.len) * (w - 3)), y - 1, 3, 5); }
+  g.fillStyle = PAL.black; g.fillRect(x0 + Math.round(Math.min(1, me.x / state.len) * (w - 5)) - 1, y - 3, 7, 9);
+  g.fillStyle = PAL.gold; g.fillRect(x0 + Math.round(Math.min(1, me.x / state.len) * (w - 5)), y - 2, 5, 7);
 }

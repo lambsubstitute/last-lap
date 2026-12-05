@@ -10,7 +10,8 @@ Daniel's Christmas 2026 running and triathlon game. See `DESIGN.md`. No build st
 |---|---|
 | `js/content.js` | Races, rivals, jokes, Daniel's look, ending |
 | `js/sim.js` | Race rules |
-| `js/draw.js` | Art |
+| `js/draw.js` | Art and the in-race HUD |
+| `js/pixel.js` | NES palette, pixel snapping, 3x5 pixel font |
 | `js/main.js` | Screens, controls, sound, saving |
 
 Progress is saved in `localStorage` under `lastLap.v1`. In the console, `__lap.unlock()` opens every race.
