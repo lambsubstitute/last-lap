@@ -1,33 +1,36 @@
 # Last Lap: design
 
-Daniel's Christmas 2026 game. Daniel loves running and ran for Team GB in the over-40s, on the track at 1500 m (confirmed 2 Dec 2026).
+Daniel's Christmas 2026 game. Daniel ran 1500 m on the track for Team GB in the over-40s (confirmed 2 Dec 2026). These days he does triathlons (5 Dec 2026).
 
 ## Pillars
-- **Feels like racing.** Even rhythm, saved energy and a well-timed kick beat fast tapping.
-- **Funny but flattering.** Daniel is the hero. The jokes are about knees, shoes and rivals.
+- **Feels like racing.** Even rhythm, saved energy and well-timed jumps beat fast tapping.
+- **Funny but flattering.** Daniel is the hero. The jokes are about knees, shoes, wetsuits and rivals.
 - **Quick and fair.** Each race takes about a minute. Two failed tries make that race slightly easier, up to three times.
-- **Two thumbs.** Two feet and one kick button, on a phone or a keyboard.
+- **Two thumbs.** Left, right and one jump button, on a phone or a keyboard.
 
 ## Goal
-Climb five races, finishing in the top three each time, from parkrun to an international final in the GB vest.
+Climb five races, finishing in the top three each time, from parkrun to a triathlon final for GB.
 
 | Race | What it teaches |
 |---|---|
-| Saturday Parkrun | Steady rhythm |
-| County Cross Country | Ease off on mud and hills |
-| The Windy 10K | Tuck in behind rivals in a headwind |
-| National Masters | Ignore surges and save the kick |
-| The International Final | All of it |
+| Saturday Parkrun | Steady rhythm, jumping puddles, roots and a dog |
+| County Cross Country | Ease off on mud and hills, jump logs |
+| European Masters 1500 | His old event in the GB vest: ignore surges, save puff for the end |
+| Lakeside Sprint Triathlon | Swim, bike, run, transitions, no drafting on the bike |
+| Age-Group Triathlon Final | All of it, with a headwind and hurdles |
 
 ## Rules
-- Alternate left and right. The same foot twice is a stumble.
-- Aim for about 4 steps a second. Energy use rises with the cube of foot speed.
+- Alternate left and right to run, swim (strokes) and pedal. The same side twice is a stumble.
+- Aim for about 4 taps a second. Energy use rises with the cube of tap speed.
 - Running out of energy makes Daniel slow until the player eases off.
-- The kick works once, for 5.5 seconds, and costs extra energy.
-- Before each race, pick one: foam roller (energy), new shoes (speed) or warm-up (longer kick).
+- **Jump** (Space or the red button): dive at the start of a swim, hop potholes on the bike, jump obstacles on the run. Hitting one trips you and costs speed.
+- Tucking in behind someone saves energy when swimming and running. On the bike it is not allowed: overtake or drop back, or after 2 seconds serve a short penalty.
+- Transitions (T1, T2) are automatic short jogs.
+- Before each race, pick one: foam roller (energy), new shoes (speed) or energy gel (recover faster when out of puff).
 
 ## Art
-Drawn in code. The GB vest is plain red, white and blue, with no official badge.
+Drawn in code. The GB kit is plain red, white and blue, with no official badge.
 
 ## Guesses to confirm
-- Daniel's look (`DANIEL_LOOK`) and the ending words (`ENDING`), also in `js/content.js`.
+- Daniel's look (`DANIEL_LOOK`) and the ending words (`ENDING`), in `js/content.js`.
+- Race names, distances and rival names, also in `js/content.js`.

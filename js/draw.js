@@ -1,24 +1,26 @@
 // All the canvas art. Nothing here changes the race.
 import { DANIEL_LOOK } from './content.js';
+import { legAt, inTransition, raceLen, AIR } from './sim.js';
 
 export const M = 46;               // pixels per game metre at scale 1
 
 const SCENES = {
   park:    { sky: ['#8fd0f0', '#e4f6ff'], far: '#7fb98a', near: '#5d9e62', ground: '#c9ad7f', edge: '#6fae5d', trees: true },
   mud:     { sky: ['#8d9db0', '#d3d8da'], far: '#7d8d6c', near: '#5f7348', ground: '#8a7148', edge: '#5f7a43', trees: true },
+  lake:    { sky: ['#9fd3ef', '#eaf7ff'], far: '#6ea979', near: '#4f8f5f', ground: '#2f7fb8', edge: '#d8c79a', trees: true },
   road:    { sky: ['#9dc3dd', '#eef3f4'], far: '#9aa7b8', near: '#7d8798', ground: '#5c626b', edge: '#b9b3a4', houses: true },
   track:   { sky: ['#f2b880', '#fde8c8'], far: '#8c9f86', near: '#5c7f62', ground: '#c2553b', edge: '#4f8a52', lanes: true, crowd: 2 },
   stadium: { sky: ['#1b2450', '#5a4b86'], far: '#2a2f55', near: '#333a6b', ground: '#b8432f', edge: '#2f6f48', lanes: true, crowd: 6, lights: true },
 };
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
-// o: {x, y, size, phase, speed, shirt, gb, hair, skin, grey, tired, kick}
+// o: {x, y, size, phase, speed, shirt, gb, hair, skin, grey, tired}
 export function runner(g, o) {
   const s = o.size, run = Math.min(1, o.speed / 6), sw = Math.sin(o.phase), A = 0.95 * run + 0.06;
   g.save(); g.translate(o.x, o.y); g.lineCap = 'round'; g.lineJoin = 'round';
   g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 1, s * .3, s * .05, 0, 0, 7); g.fill();
   g.translate(0, -Math.abs(Math.cos(o.phase)) * s * .05 * run);
-  const lean = (o.kick ? .26 : .12) * run + (o.tired ? .2 : 0);
+  const lean = .12 * run + (o.tired ? .2 : 0);
   const hip = [0, -s * .5], neck = [Math.sin(lean) * s * .34, -s * .5 - Math.cos(lean) * s * .34];
   const limb = (from, a, b, l1, l2, w, col, end) => {
     const k = [from[0] + Math.sin(a) * l1, from[1] + Math.cos(a) * l1], f = [k[0] + Math.sin(b) * l2, k[1] + Math.cos(b) * l2];
@@ -49,12 +51,84 @@ export function runner(g, o) {
   g.restore();
 }
 
+
+const SKINS = ['#e8b48e', '#8d5a3c', '#f1cba7', '#5e3b28'], HAIRS = ['#2b2018', '#8a5a2b', '#b9b2a8', '#111'];
+
+// Head with hair, goggles or helmet. Used by the swimmer and the cyclist.
+function head(g, x, y, r, o, gear) {
+  g.fillStyle = o.skin; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (gear === 'cap') { g.fillStyle = o.cap; g.beginPath(); g.arc(x - r * .1, y - r * .1, r * 1.02, Math.PI * .8, Math.PI * 2.05); g.fill(); g.fillStyle = '#111'; g.fillRect(x + r * .2, y - r * .25, r * .75, r * .3); }
+  else if (gear === 'helmet') { g.fillStyle = o.cap; g.beginPath(); g.ellipse(x - r * .15, y - r * .45, r * 1.25, r * .8, -.15, Math.PI, 0); g.fill(); }
+  else { g.fillStyle = o.hair; g.beginPath(); g.arc(x - r * .13, y - r * .22, r * 1.04, Math.PI * .85, Math.PI * 1.8); g.fill(); }
+}
+export function swimmer(g, o) {
+  const s = o.size, t = o.phase;
+  g.save(); g.translate(o.x, o.y); g.lineCap = 'round';
+  g.fillStyle = '#ffffff55'; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(-s * (.35 + i * .18), s * .02, s * .1, s * .025, 0, 0, 7); g.fill(); }
+  g.strokeStyle = o.shirt; g.lineWidth = s * .16; g.beginPath(); g.moveTo(-s * .38, -s * .02); g.lineTo(s * .05, -s * .06); g.stroke();
+  for (const d of [0, Math.PI]) {           // arms turn over like a windmill
+    const a = t + d, up = Math.sin(a) > 0;
+    g.strokeStyle = up ? o.skin : '#2b6a96'; g.lineWidth = s * .06;
+    g.beginPath(); g.moveTo(s * .05, -s * .08); g.lineTo(s * .05 + Math.cos(a) * s * .3, -s * .08 - Math.sin(a) * s * .26); g.stroke();
+  }
+  g.strokeStyle = o.skin; g.lineWidth = s * .07; g.beginPath(); g.moveTo(-s * .38, -s * .02); g.lineTo(-s * .62, -s * .04 + Math.sin(t * 3) * s * .04); g.stroke();
+  head(g, s * .14, -s * .1, s * .095, o, 'cap');
+  g.fillStyle = '#2f7fb8aa'; g.fillRect(-s * .7, 0, s * 1.1, s * .1);
+  g.restore();
+}
+export function cyclist(g, o) {
+  const s = o.size, t = o.phase, R = s * .2;
+  g.save(); g.translate(o.x, o.y); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 1, s * .45, s * .05, 0, 0, 7); g.fill();
+  const back = [-s * .32, -R], front = [s * .32, -R], crank = [-s * .02, -R], seat = [-s * .14, -s * .55], bars = [s * .24, -s * .58];
+  g.strokeStyle = '#222'; g.lineWidth = s * .025;
+  for (const w of [back, front]) { g.beginPath(); g.arc(w[0], w[1], R, 0, 7); g.stroke(); for (let i = 0; i < 3; i++) { const a = -o.wheel + i * 2.1; g.beginPath(); g.moveTo(w[0], w[1]); g.lineTo(w[0] + Math.cos(a) * R, w[1] + Math.sin(a) * R); g.stroke(); } }
+  g.strokeStyle = o.frame; g.lineWidth = s * .04; g.beginPath(); g.moveTo(...back); g.lineTo(...crank); g.lineTo(...seat); g.lineTo(...back); g.moveTo(...crank); g.lineTo(...bars); g.lineTo(...front); g.moveTo(...seat); g.lineTo(bars[0] - s * .04, bars[1]); g.stroke();
+  const hip = [seat[0], seat[1] - s * .05], shoulder = [s * .12, -s * .82];
+  const leg = d => {                         // feet go round with the pedals
+    const a = t + d, f = [crank[0] + Math.cos(a) * s * .1, crank[1] + Math.sin(a) * s * .1];
+    const dx = f[0] - hip[0], dy = f[1] - hip[1], L = Math.hypot(dx, dy), l = s * .25, h = Math.sqrt(Math.max(0, l * l - L * L / 4));
+    const k = [hip[0] + dx / 2 + dy / L * h, hip[1] + dy / 2 - dx / L * h];
+    g.strokeStyle = o.skin; g.lineWidth = s * .075; g.beginPath(); g.moveTo(...hip); g.lineTo(...k); g.lineTo(...f); g.stroke();
+    g.strokeStyle = o.shoe || '#fff'; g.lineWidth = s * .08; g.beginPath(); g.moveTo(f[0] - s * .03, f[1]); g.lineTo(f[0] + s * .05, f[1]); g.stroke();
+  };
+  leg(Math.PI);
+  g.strokeStyle = o.shirt; g.lineWidth = s * .18; g.beginPath(); g.moveTo(...hip); g.lineTo(...shoulder); g.stroke();
+  if (o.gb) { g.strokeStyle = '#fff'; g.lineWidth = s * .04; g.beginPath(); g.moveTo(hip[0] + s * .07, hip[1] - s * .1); g.lineTo(shoulder[0] - s * .05, shoulder[1] + s * .06); g.stroke(); }
+  leg(0);
+  g.strokeStyle = o.skin; g.lineWidth = s * .06; g.beginPath(); g.moveTo(...shoulder); g.lineTo(bars[0] - s * .02, bars[1] - s * .02); g.stroke();
+  head(g, shoulder[0] + s * .1, shoulder[1] - s * .07, s * .095, o, 'helmet');
+  g.restore();
+}
+function obstacle(g, type, x, y, s) {
+  g.save(); g.translate(x, y); g.lineCap = 'round';
+  const f = (c, fn) => { g.fillStyle = c; g.beginPath(); fn(); g.fill(); };
+  if (type === 'puddle') f('#5d8fb8cc', () => g.ellipse(0, 0, s * .32, s * .07, 0, 0, 7));
+  else if (type === 'pothole') { f('#2a2c30', () => g.ellipse(0, 0, s * .3, s * .07, 0, 0, 7)); f('#4a4e55', () => g.ellipse(0, -s * .015, s * .22, s * .04, 0, 0, 7)); }
+  else if (type === 'ditch') f('#3b2a14', () => g.ellipse(0, 0, s * .38, s * .08, 0, 0, 7));
+  else if (type === 'root') { g.strokeStyle = '#6b4c33'; g.lineWidth = s * .05; g.beginPath(); g.moveTo(-s * .3, 0); g.quadraticCurveTo(0, -s * .14, s * .3, 0); g.stroke(); }
+  else if (type === 'log') { f('#7b5534', () => g.roundRect(-s * .3, -s * .14, s * .6, s * .14, s * .07)); f('#c49a6c', () => g.ellipse(s * .3, -s * .07, s * .04, s * .07, 0, 0, 7)); }
+  else if (type === 'cone') { f('#ff7a1a', () => { g.moveTo(-s * .08, 0); g.lineTo(0, -s * .26); g.lineTo(s * .08, 0); }); f('#fff', () => g.rect(-s * .05, -s * .14, s * .1, s * .04)); }
+  else if (type === 'kerb') { for (let i = 0; i < 4; i++) f(i % 2 ? '#fff' : '#d8342b', () => g.rect(-s * .24 + i * s * .12, -s * .07, s * .12, s * .07)); }
+  else if (type === 'hurdle') { g.strokeStyle = '#eee'; g.lineWidth = s * .03; g.beginPath(); g.moveTo(-s * .2, 0); g.lineTo(-s * .2, -s * .3); g.moveTo(s * .2, 0); g.lineTo(s * .2, -s * .3); g.stroke(); for (let i = 0; i < 4; i++) f(i % 2 ? '#fff' : '#111', () => g.rect(-s * .24 + i * s * .12, -s * .34, s * .12, s * .06)); }
+  else if (type === 'dog') {
+    f('#a0682e', () => g.ellipse(0, -s * .12, s * .16, s * .07, 0, 0, 7)); f('#a0682e', () => g.arc(s * .17, -s * .2, s * .06, 0, 7));
+    g.strokeStyle = '#a0682e'; g.lineWidth = s * .035; g.beginPath(); for (const lx of [-s * .1, s * .1]) { g.moveTo(lx, -s * .08); g.lineTo(lx, 0); } g.moveTo(-s * .15, -s * .14); g.lineTo(-s * .24, -s * .22); g.stroke();
+    g.strokeStyle = '#d8342b'; g.lineWidth = 2; g.beginPath(); g.moveTo(s * .14, -s * .17); g.lineTo(s * .5, -s * .5); g.stroke();
+  }
+  g.restore();
+}
 export function scene(g, W, H, state, view) {
-  g.lineJoin = 'round';
-  const { race } = state, sc = SCENES[race.scene], me = state.me;
-  const k = Math.max(.62, Math.min(1.25, Math.min(W / 800, H / 620))), px = M * k;
-  const cam = me.x - (W * .36) / px, sx = x => (x - cam) * px;
-  const top = H * .52, bot = H * .79;
+  const { race } = state, me = state.me, len = raceLen(race), myLeg = legAt(race, me.x);
+  const sc = SCENES[{ swim: 'lake', bike: 'road', run: race.scene }[myLeg.sport]];
+  const k = Math.max(.62, Math.min(1.25, Math.min(W / 800, H / 620)));
+  view.zoom ??= 1;
+  view.zoom += (({ swim: 1.1, bike: .5, run: 1 })[myLeg.sport] - view.zoom) * .06;   // zoom out on the bike to see potholes coming
+  const top = H * .52, bot = H * .79, mid = (top + bot) / 2;
+  // lanes slant so runners level with each other can all be seen (less on narrow phones)
+  const tilt = .8 * Math.min(1, W / 700), slant = y => (mid - y) * tilt;
+  const n = state.rivals.length + 1, laneY = l => top + 8 * k + (bot - top) * (l + .85) / n;
+  const px = M * k * view.zoom, cam = me.x - (W * .27 - slant(laneY(n - 1))) / px, sx = x => (x - cam) * px;
   let gr = g.createLinearGradient(0, 0, 0, top); gr.addColorStop(0, sc.sky[0]); gr.addColorStop(1, sc.sky[1]);
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
 
@@ -66,7 +140,7 @@ export function scene(g, W, H, state, view) {
     for (let r = 0; r < rows; r++) strip(.5, 22 * k, (x, n) => {
       const h = hash(n * 7 + r * 131), y = top - 18 * k - r * rh + Math.sin(view.time * 7 + h * 40) * 2.5 * k;
       g.fillStyle = ['#e2574c', '#f4f4f4', '#3f8fd1', '#ffd23f', '#58a55c'][Math.floor(h * 5)]; g.fillRect(x - 6 * k, y, 12 * k, 14 * k);
-      g.fillStyle = ['#e8b48e', '#8d5a3c', '#f1cba7', '#5e3b28'][Math.floor(hash(n + r * 17) * 4)]; g.beginPath(); g.arc(x, y - 4 * k, 5 * k, 0, 7); g.fill();
+      g.fillStyle = SKINS[Math.floor(hash(n + r * 17) * 4)]; g.beginPath(); g.arc(x, y - 4 * k, 5 * k, 0, 7); g.fill();
     });
     g.fillStyle = '#f4f4f4'; g.fillRect(0, top - 10 * k, W, 10 * k);
   } else strip(.35, 150 * k, (x, n) => {
@@ -82,48 +156,72 @@ export function scene(g, W, H, state, view) {
   });
   if (sc.lights) strip(.2, 420, x => { g.fillStyle = '#222848'; g.fillRect(x, 0, 6, top * .5); g.fillStyle = '#fffbe0'; g.fillRect(x - 32, top * .06, 70, 24); });
 
+  // ground: each leg has its own surface
   g.fillStyle = sc.edge; g.fillRect(0, top, W, H - top);
-  g.fillStyle = sc.ground; g.fillRect(0, top + 8 * k, W, bot - top);
-  for (const t of race.terrain) {
+  for (const leg of race._legs) {
+    const a = Math.max(0, sx(leg.from)), b = Math.min(W, sx(leg.to)); if (b <= a) continue;
+    const surf = { swim: SCENES.lake, bike: SCENES.road, run: SCENES[race.scene] }[leg.sport];
+    g.fillStyle = surf.ground; g.fillRect(a, top + 8 * k, b - a, bot - top);
+    if (leg.sport === 'swim') { g.strokeStyle = '#ffffff40'; g.lineWidth = 2; strip(1, 40 * k, (x, n) => { if (x < a || x > b) return; const y = top + 20 * k + hash(n) * (bot - top - 30 * k); g.beginPath(); g.arc(x, y + Math.sin(view.time * 3 + n) * 3, 10 * k, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }); }
+  }
+  for (const t of race.terrain ?? []) {
     const a = sx(t.from), b = sx(t.to); if (b < 0 || a > W) continue;
-    g.fillStyle = { mud: '#4d371d', hill: '#8f9a4e', down: '#b7c36a', wind: '#ffffff18' }[t.type]; g.fillRect(a, top + 8 * k, b - a, bot - top);
+    g.fillStyle = { mud: '#4d371d', hill: '#ffffff20', down: '#ffffff12', wind: '#ffffff18' }[t.type]; g.fillRect(a, top + 8 * k, b - a, bot - top);
     g.fillStyle = '#fff'; g.font = `800 ${18 * k}px system-ui`; g.textAlign = 'left';
-    g.fillText({ mud: 'MUD', hill: 'UPHILL ▲', down: 'DOWNHILL ▼', wind: 'HEADWIND' }[t.type], a + 8, top + 28 * k);
+    g.fillText({ mud: 'MUD', hill: 'UPHILL ▲', down: 'DOWNHILL ▼', wind: 'HEADWIND' }[t.type], Math.max(a, 8) + 8, top + 28 * k);
   }
-  const now = race.terrain.find(t => me.x >= t.from && me.x < t.to)?.type;
-  g.strokeStyle = sc.lanes ? '#fffb' : '#ffffff38'; g.lineWidth = 2 * k;
-  if (sc.lanes) for (let i = 0; i <= 6; i++) { const y = top + 8 * k + (bot - top) * i / 6; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-  else strip(1, 90 * k, x => { g.beginPath(); g.moveTo(x, (top + bot) / 2); g.lineTo(x + 40 * k, (top + bot) / 2); g.stroke(); });
-  for (let m = 0; m <= race.len; m += race.len / 10) {
-    const x = sx(m); if (x < -60 || x > W + 60 || m < 1 || m > race.len - 1) continue;
+  const now = (race.terrain ?? []).find(t => me.x >= t.from && me.x < t.to)?.type;
+  g.strokeStyle = sc.lanes && myLeg.sport === 'run' ? '#fffb' : '#ffffff38'; g.lineWidth = 2 * k;
+  if (sc.lanes && myLeg.sport === 'run') for (let i = 0; i <= 6; i++) { const y = top + 8 * k + (bot - top) * i / 6; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  else if (myLeg.sport !== 'swim') strip(1, 90 * k * view.zoom, x => { g.beginPath(); g.moveTo(x, mid); g.lineTo(x + 40 * k * view.zoom, mid); g.stroke(); });
+  for (let m = len / 10; m < len - 1; m += len / 10) {
+    const x = sx(m); if (x < -60 || x > W + 60) continue;
     g.fillStyle = '#fff'; g.fillRect(x, top - 34 * k, 4, 42 * k); g.fillStyle = '#d8342b'; g.fillRect(x, top - 38 * k, 44 * k, 20 * k);
-    g.fillStyle = '#fff'; g.font = `700 ${12 * k}px system-ui`; g.textAlign = 'left'; g.fillText(`${Math.round(m / race.len * 100)}%`, x + 6, top - 23 * k);
+    g.fillStyle = '#fff'; g.font = `700 ${12 * k}px system-ui`; g.textAlign = 'left'; g.fillText(`${Math.round(m / len * 100)}%`, x + 6, top - 23 * k);
   }
-  // lanes slant so runners level with each other can all be seen
-  const slant = y => ((top + bot) / 2 - y) * .8;
-  const line = (m, text) => {
+  const banner = (m, text, col = '#d8342b') => {
     const x = sx(m); if (x < -300 || x > W + 300) return;
-    for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x + j * 8 * k + slant(top + (bot - top) * (i + .5) / 12), top + 8 * k + (bot - top) * i / 12, 8 * k, (bot - top) / 12); }
-    if (text) { g.fillStyle = '#d8342b'; g.fillRect(x - 60 * k, top - 100 * k, 140 * k, 36 * k); g.fillStyle = '#eee'; g.fillRect(x - 60 * k, top - 64 * k, 6, 72 * k); g.fillRect(x + 76 * k, top - 64 * k, 6, 72 * k); g.fillStyle = '#fff'; g.font = `800 ${22 * k}px system-ui`; g.textAlign = 'center'; g.fillText(text, x + 10 * k, top - 75 * k); }
+    g.fillStyle = col; g.fillRect(x - 70 * k, top - 100 * k, 140 * k, 36 * k); g.fillStyle = '#eee'; g.fillRect(x - 70 * k, top - 64 * k, 6, 72 * k); g.fillRect(x + 66 * k, top - 64 * k, 6, 72 * k);
+    g.fillStyle = '#fff'; g.font = `800 ${20 * k}px system-ui`; g.textAlign = 'center'; g.fillText(text, x, top - 75 * k);
   };
-  line(0); line(race.len, 'FINISH');
+  const line = m => { const x = sx(m); if (x < -300 || x > W + 300) return; for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x + j * 8 * k + slant(top + (bot - top) * (i + .5) / 12), top + 8 * k + (bot - top) * i / 12, 8 * k, (bot - top) / 12); } };
+  line(0); line(len); banner(len, 'FINISH');
+  for (const leg of race._legs.slice(1)) {
+    banner(leg.from, leg.sport === 'bike' ? 'T1 · BIKE' : 'T2 · RUN', '#2c4fb0');
+    const x = sx(leg.from) + 30 * k; if (x > -100 && x < W + 100) { g.strokeStyle = '#ccc'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, top + 4 * k); g.lineTo(x + 90 * k, top + 4 * k); g.stroke(); }
+  }
 
-  const all = [...state.rivals.map((r, i) => ({ r, lane: i })), { me: true, lane: state.rivals.length }].sort((a, b) => a.lane - b.lane);
-  const n = all.length;
+  const all = [...state.rivals.map((r, i) => ({ r, lane: i })), { me: true, lane: state.rivals.length }];
+  // obstacles sit in every lane, drawn behind the runner in that lane
+  const obs = (race.obstacles ?? []).filter(o => { const x = sx(o.x); return x > -80 && x < W + 80; });
+  const zs = Math.sqrt(view.zoom);
   for (const o of all) {
-    const y = top + 8 * k + (bot - top) * (o.lane + .85) / n, size = 96 * k * (.82 + .35 * o.lane / n);
+    const y = laneY(o.lane), size = 96 * k * zs * (.82 + .35 * o.lane / n);
+    for (const ob of obs) obstacle(g, ob.type, sx(ob.x) + slant(y), y, size);
     const b = o.me ? me : o.r, x = sx(b.x) + slant(y);
     if (x < -90 || x > W + 90) continue;
-    if (o.me) {
-      g.fillStyle = '#ffd23f88'; g.beginPath(); g.ellipse(x, y, size * .36, size * .09, 0, 0, 7); g.fill();
-      if (me.kicking) for (let i = 1; i < 4; i++) { g.strokeStyle = '#ffd23f99'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 20 - i * 22, y - size * .2 * i); g.lineTo(x - 60 - i * 22, y - size * .2 * i); g.stroke(); }
-      runner(g, { x, y, size, phase: view.phase, speed: me.v, shirt: race.vest === 'gb' ? '#1d3fa8' : '#d8342b', gb: race.vest === 'gb', ...DANIEL_LOOK, tired: me.bonk, kick: me.kicking });
-      g.fillStyle = '#ffd23f'; g.font = `800 ${13 * k}px system-ui`; g.textAlign = 'center'; g.fillText('DANIEL', x, y - size * 1.12);
-    } else {
-      const h = hash(o.r.i + race.len);
-      runner(g, { x, y, size, phase: o.r.x * 1.45 + o.r.i, speed: o.r.v, shirt: o.r.shirt, skin: ['#e8b48e', '#8d5a3c', '#f1cba7', '#5e3b28'][Math.floor(h * 4)], hair: ['#2b2018', '#8a5a2b', '#b9b2a8', '#111'][Math.floor(hash(o.r.i + 5) * 4)], shoe: '#fff' });
-      g.fillStyle = '#fff'; g.strokeStyle = '#10203f'; g.lineWidth = 3; g.font = `700 ${11 * k}px system-ui`; g.textAlign = 'center'; g.strokeText(o.r.name, x, y - size * 1.1); g.fillText(o.r.name, x, y - size * 1.1);
-    }
+    const leg = legAt(race, b.x), lift = b.air > 0 ? Math.sin(Math.PI * (1 - b.air / AIR)) * size * (leg.sport === 'bike' ? .22 : .38) : 0;
+    const look = o.me
+      ? { shirt: race.vest === 'gb' ? '#1d3fa8' : race.vest === 'tri' ? '#13856f' : '#d8342b', gb: race.vest === 'gb', ...DANIEL_LOOK, tired: me.bonk, cap: race.vest === 'gb' ? '#fff' : '#d8342b', frame: '#d8342b', shoe: '#ffe14d' }
+      : { shirt: o.r.shirt, skin: SKINS[Math.floor(hash(o.r.i + len) * 4)], hair: HAIRS[Math.floor(hash(o.r.i + 5) * 4)], shoe: '#fff', cap: o.r.shirt, frame: '#555' };
+    const trip = b.stumble > .4 && !(o.me && me.foot && me.stumble < .4);
+    const phase = o.me ? view.phase : b.x * 1.45 + o.r.i;
+    if (o.me) { g.fillStyle = '#ffd23f88'; g.beginPath(); g.ellipse(x, y, size * .4, size * .09, 0, 0, 7); g.fill(); }
+    g.save(); g.translate(x, y - lift); if (trip) g.rotate(.5);
+    const fig = { x: 0, y: 0, size, phase, speed: b.v, ...look };
+    if (leg.sport === 'swim') swimmer(g, { ...fig, phase: phase * 1.6 });
+    else if (leg.sport === 'bike' && !inTransition(race, b.x)) cyclist(g, { ...fig, phase: phase * .45, wheel: b.x * 2.2 });
+    else runner(g, { ...fig, speed: Math.min(b.v, 7) });
+    g.restore();
+    const ty = y - lift - size * (leg.sport === 'swim' ? .35 : 1.1);
+    if (o.me) { g.fillStyle = '#ffd23f'; g.font = `800 ${13 * k}px system-ui`; g.textAlign = 'center'; g.fillText('DANIEL', x, ty); }
+    else { g.fillStyle = '#fff'; g.strokeStyle = '#10203f'; g.lineWidth = 3; g.font = `700 ${11 * k}px system-ui`; g.textAlign = 'center'; g.strokeText(o.r.name, x, ty); g.fillText(o.r.name, x, ty); }
+  }
+  // warn about the next obstacle before it comes on screen
+  const next = (race.obstacles ?? []).find(o => o.x > me.x);
+  if (next && me.finish === null) {
+    const secs = (next.x - me.x) / Math.max(me.v, 1), x = sx(next.x) + slant(laneY(n - 1));
+    if (secs < 2.5 && x > W - 30) { g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(W - 8, laneY(n - 1) - 30 * k); g.lineTo(W - 44 * k, laneY(n - 1) - 50 * k); g.lineTo(W - 44 * k, laneY(n - 1) - 10 * k); g.fill(); g.fillStyle = '#10203f'; g.font = `900 ${18 * k}px system-ui`; g.textAlign = 'center'; g.fillText('!', W - 30 * k, laneY(n - 1) - 24 * k); }
   }
   if (now === 'wind') { g.strokeStyle = '#ffffff88'; g.lineWidth = 2; for (let i = 0; i < 16; i++) { const x = W - ((view.time * (500 + i * 17) + i * 197) % (W + 200)), y = H * .2 + (i * 61 % (H * .6)); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 70, y); g.stroke(); } }
 }

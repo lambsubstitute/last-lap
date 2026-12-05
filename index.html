@@ -28,9 +28,9 @@ button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 #msg{position:fixed;left:0;right:0;top:33%;text-align:center;font-size:clamp(26px,6vw,48px);font-weight:800;text-shadow:0 3px 0 #10203f,0 0 12px #10203f;pointer-events:none;padding:0 12px}
 #pads{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto;touch-action:none}
 #pads button{touch-action:none;flex:1.3;height:clamp(84px,17vh,130px);border-radius:18px;background:#2c4fb0e0;font-size:20px;font-weight:800;border-bottom:6px solid #1a3276}
-#pads #kick{flex:1;background:#d8342be0;border-bottom-color:#8e1d17}
+#pads #jump{flex:1;background:#d8342be0;border-bottom-color:#8e1d17}
 #pads button.on{transform:translateY(4px);border-bottom-width:2px}
-#pads #kick:disabled{background:#555c;border-bottom-color:#333;color:#bbb}
+#pads #jump:disabled{background:#555c;border-bottom-color:#333;color:#bbb}
 small{display:block;font-weight:500;opacity:.85;font-size:13px}
 #quit{pointer-events:auto;background:#10203fd9;border-radius:10px;padding:8px 12px}
 .screen{position:fixed;inset:0;overflow:auto;display:flex;padding:20px}
@@ -61,14 +61,14 @@ tr.me{background:#d8342b66;font-weight:800}
   <div class="row"><div class="chip" id="place"></div><div class="chip" id="clock"></div><div class="chip" id="dist"></div><button id="quit">Quit</button></div>
   <div class="bars">
     <div class="bar"><div class="fill" id="energy"></div><span id="elabel">Energy</span></div>
-    <div class="bar" id="pace"><div id="needle"></div><span id="plabel">Foot speed: green is good</span></div>
+    <div class="bar" id="pace"><div id="needle"></div><span id="plabel">Tap speed: green is good</span></div>
     <div class="bar" id="map"></div>
   </div>
 </div>
 <div id="msg" role="status"></div>
 <div id="pads" hidden>
   <button id="L" aria-label="Left foot">LEFT<small>← or A</small></button>
-  <button id="kick" aria-label="Kick">KICK<small>Space</small></button>
+  <button id="jump" aria-label="Jump"><span id="jlabel">JUMP</span><small>Space</small></button>
   <button id="R" aria-label="Right foot">RIGHT<small>→ or D</small></button>
 </div>
 <div id="screen" class="screen"></div>

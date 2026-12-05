@@ -5,9 +5,10 @@ import { scene } from './draw.js';
 const $ = id => document.getElementById(id), g = $('c').getContext('2d'), KEY = 'lastLap.v1';
 const clean = d => ({ medals: {}, best: {}, fails: {}, perk: 'roller', sound: true, ...(d && typeof d === 'object' ? d : {}) });
 let save; try { save = clean(JSON.parse(localStorage.getItem(KEY))); } catch { save = clean(); }
+if (!PERKS.some(p => p.id === save.perk)) save.perk = 'roller';   // older saves had other perks
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } };
 
-let state = S.createRace(RACES[0]), mode = 'menu', acc = 0, last = 0, W, H, flash = '', flashT = 0, gun = false, tries = 0, wasBonk = false;
+let state = S.createRace(RACES[0]), mode = 'menu', acc = 0, last = 0, W, H, flash = '', flashT = 0, gun = false, tries = 0, wasBonk = false, legNow = 0;
 const view = { time: 0, phase: 0 };
 const MEDAL = { 1: '🥇', 2: '🥈', 3: '🥉' };
 const ord = n => n + (['th', 'st', 'nd', 'rd'][n] ?? 'th');
@@ -31,8 +32,8 @@ function show(html, handlers = {}) {
 }
 function title() {
   state = S.createRace(RACES.at(-1));
-  show(`<h1>LAST<br><span class="gold">LAP</span></h1><p><b>From Saturday parkrun to the GB vest.</b></p>
-    <p class="dim">Tap left and right feet in a steady rhythm.<br>Save some energy. Kick for home.</p>
+  show(`<h1>LAST<br><span class="gold">LAP</span></h1><p><b>From Saturday parkrun to the GB tri suit.</b></p>
+    <p class="dim">Tap left and right in a steady rhythm to run, swim and ride.<br>Save some energy. Jump what gets in the way.</p>
     <button class="btn" id="go">Lace up</button><button class="btn alt" id="snd"></button><p class="dim">${ENDING.sign}</p>`,
     { go: ladder, snd: () => { save.sound = !save.sound; store(); label(); } });
   const label = () => { $('snd').textContent = `Sound: ${save.sound ? 'on' : 'off'}`; }; label();
@@ -49,16 +50,17 @@ function brief(i) {
   const r = RACES[i];
   show(`<h2>${r.name}</h2><p class="gold">${r.tag}</p><p>${r.blurb}</p><p class="dim"><i>${r.quip}</i></p>
     <p><b>Pick one thing to bring</b></p><div class="perks">${PERKS.map(p => `<button id="${p.id}" aria-pressed="${save.perk === p.id}">${p.name}<small>${p.text}</small></button>`).join('')}</div>
-    <p class="dim">Left and right: the arrow keys, A and D, or the two big buttons.<br>Kick: Space, once per race.</p>
+    <p class="dim">Left and right: the arrow keys, A and D, or the two big buttons.<br>Jump: Space or the red button.</p>
     <button class="btn" id="go">To the start line</button><button class="btn alt" id="back">Back</button>`,
     { go: () => start(i), back: ladder, ...Object.fromEntries(PERKS.map(p => [p.id, () => { save.perk = p.id; store(); PERKS.forEach(q => $(q.id).setAttribute('aria-pressed', q.id === p.id)); }])) });
 }
 function start(i) {
   const r = RACES[i];
   state = S.createRace(r, { perk: save.perk, help: Math.min(3, Math.floor((save.fails[r.id] ?? 0) / 2)), seed: (Date.now() % 9999) + ++tries });
-  state.index = i; gun = wasBonk = false; acc = 0; view.phase = 0; mode = 'race';
+  state.index = i; gun = wasBonk = false; legNow = 0; acc = 0; view.phase = 0; mode = 'race';
   $('screen').hidden = true; $('hud').hidden = $('pads').hidden = false;
   document.activeElement?.blur();
+  $('map').style.background = `linear-gradient(90deg,${S.layout(r).map(l => `${{ swim: '#2f7fb8', bike: '#6b7280', run: '#10203fd9' }[l.sport]} ${l.from / state.len * 100}% ${l.to / state.len * 100}%`).join(',')})`;
   $('map').innerHTML = state.rivals.map(x => `<i style="background:${x.shirt}"></i>`).join('') + '<i style="background:#ffd23f;width:16px;height:16px;top:-4px"></i>';
   say('On your marks', 1.5); beep(330, .15);
 }
@@ -71,11 +73,11 @@ function finish() {
   else save.fails[r.id] = (save.fails[r.id] ?? 0) + 1;
   store();
   // rivals still running get an estimated time from where they are now
-  const rows = [...state.rivals.map(x => ({ n: x.name, t: x.finish ?? Math.max(state.t, state.t + (r.len - x.x) / Math.max(3, x.v)) })), { n: 'Daniel', t: state.me.finish, me: true }].sort((a, b) => a.t - b.t);
+  const rows = [...state.rivals.map(x => ({ n: x.name, t: x.finish ?? Math.max(state.t, state.t + (state.len - x.x) / Math.max(3, x.v)) })), { n: 'Daniel', t: state.me.finish, me: true }].sort((a, b) => a.t - b.t);
   const lines = RESULT_LINES[medal], final = i === RACES.length - 1;
   show(`<h2>${medal ? MEDAL[medal] + ' ' : ''}${ord(pl)} place</h2><p>${lines[tries % lines.length]}</p>${pb ? '<p class="gold"><b>New personal best!</b></p>' : ''}
     <table>${rows.map((x, j) => `<tr class="${x.me ? 'me' : ''}"><td>${j + 1}</td><td>${x.n}</td><td>${S.fmtTime(S.shownTime(r, x.t))}</td></tr>`).join('')}</table>
-    ${first && !final ? `<p class="gold">Unlocked: ${RACES[i + 1].name}</p>` : ''}${!medal ? '<p class="dim">Top three moves you up. Keep the needle in the green and save your kick.</p>' : ''}
+    ${first && !final ? `<p class="gold">Unlocked: ${RACES[i + 1].name}</p>` : ''}${!medal ? '<p class="dim">Top three moves you up. Keep the needle in the green, save some puff for the end, and jump in good time.</p>' : ''}
     <button class="btn" id="go">${medal ? (final ? 'To the podium' : 'Next race') : 'Try again'}</button><button class="btn alt" id="back">The ladder</button>`,
     { go: () => medal ? (final ? ending() : brief(i + 1)) : brief(i), back: ladder });
   beep(medal ? 880 : 220, .4, .08, 'triangle');
@@ -93,7 +95,12 @@ function foot(f) {
   if (r === 'stumble') say('Other foot!', .5);
   if (r === 'false') { say('False start! Short wait', 1.2); beep(150, .3); }
 }
-function doKick() { if (mode === 'race' && S.kick(state)) { say('KICK!', .9); beep(520, .25, .08, 'sawtooth'); } }
+function doJump() {
+  if (mode !== 'race') return;
+  const r = S.jump(state);
+  if (r === 'dive') { say('Great dive!', .9); beep(700, .15, .07, 'triangle'); }
+  if (r === 'jump') beep(420, .12, .06, 'triangle');
+}
 addEventListener('keydown', e => {
   if (mode !== 'race' || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.code;
@@ -101,10 +108,10 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (k === 'ArrowLeft' || k === 'KeyA') foot('L');
   if (k === 'ArrowRight' || k === 'KeyD') foot('R');
-  if (k === 'Space') doKick();
+  if (k === 'Space') doJump();
   if (k === 'Escape') ladder();
 });
-for (const [id, fn] of [['L', () => foot('L')], ['R', () => foot('R')], ['kick', doKick]]) {
+for (const [id, fn] of [['L', () => foot('L')], ['R', () => foot('R')], ['jump', doJump]]) {
   const b = $(id);
   b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('on'); fn(); });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => b.classList.remove('on'));
@@ -122,15 +129,20 @@ function hud() {
   const { me, race } = state;
   $('place').textContent = ord(S.place(state));
   $('clock').textContent = S.fmtTime(S.shownTime(race, me.finish ?? state.t));
-  $('dist').textContent = `${Math.round(S.shownDist(race, me.x))} / ${race.shownM} m`;
+  const { leg, m } = S.shownDist(race, me.x), many = race.legs.length > 1, km = leg.shownM >= 10000;
+  const fmt = v => km ? `${(v / 1000).toFixed(1)}` : `${Math.round(v)}`;
+  $('dist').textContent = `${many ? { swim: 'Swim', bike: 'Bike', run: 'Run' }[leg.sport] + ' · ' : ''}${fmt(m)} / ${fmt(leg.shownM)} ${km ? 'km' : 'm'}`;
   const e = Math.min(1, me.energy / 100);
   $('energy').style.transform = `scaleX(${e})`; $('energy').style.background = e > .4 ? '#37b86b' : e > .18 ? '#d08a2a' : '#c8402f';
-  $('elabel').textContent = me.bonk ? 'Out of puff! Slow your feet' : me.drafting ? 'Energy · drafting, saving puff' : 'Energy';
+  $('elabel').textContent = me.bonk ? 'Out of puff! Slow down' : me.drafting && leg.sport === 'bike' ? 'Too close! Pass or drop back, no drafting' : me.drafting ? 'Energy · tucked in, saving puff' : 'Energy';
   $('needle').style.left = `${Math.min(100, me.cad / 7 * 100)}%`;
-  $('plabel').textContent = state.t < 4 ? 'Foot speed: green is good' : me.cad > 5.25 ? 'Foot speed: too hot' : me.rhythm > .75 ? 'Foot speed · smooth' : 'Foot speed · keep it even';
-  const dots = $('map').children; state.rivals.forEach((r, i) => { dots[i].style.left = `${Math.min(100, r.x / race.len * 100)}%`; });
-  dots[state.rivals.length].style.left = `${Math.min(100, me.x / race.len * 100)}%`;
-  $('kick').disabled = me.kickLeft <= 0;
+  const what = { swim: 'Stroke', bike: 'Pedal', run: 'Foot' }[leg.sport];
+  $('plabel').textContent = state.t < 4 ? 'Tap speed: green is good' : me.cad > 5.25 ? `${what} speed: too hot` : me.rhythm > .75 ? `${what} speed · smooth` : `${what} speed · keep it even`;
+  const dots = $('map').children; state.rivals.forEach((r, i) => { dots[i].style.left = `${Math.min(100, r.x / state.len * 100)}%`; });
+  dots[state.rivals.length].style.left = `${Math.min(100, me.x / state.len * 100)}%`;
+  const swim = leg.sport === 'swim';
+  $('jlabel').textContent = swim ? 'DIVE' : leg.sport === 'bike' ? 'HOP' : 'JUMP';
+  $('jump').disabled = swim && (me.dived || state.t > .6) || me.finish !== null;
 }
 function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000 || 0); last = now; view.time += dt;
@@ -138,6 +150,14 @@ function frame(now) {
     acc += dt;
     while (acc >= S.DT) {
       acc -= S.DT; S.step(state); view.phase += state.me.v * S.DT * 1.45;
+      for (const e of state.events ?? []) {
+        if (e === 'trip') { say('Trip! Jump sooner', .9); beep(110, .25, .08); }
+        if (e === 'cleared') beep(880, .06, .04, 'triangle');
+        if (e === 'draftWarn') say('Pass or drop back!', 1.2);
+        if (e === 'penalty') { say('Drafting penalty!', 1.4); beep(150, .4, .08); }
+      }
+      const li = S.legAt(state.race, state.me.x).i;
+      if (li !== legNow) { legNow = li; say(li === 1 ? 'T1 · on the bike!' : 'T2 · run!', 1.3); beep(660, .2, .06, 'triangle'); }
       if (!gun && state.t > -1.2 && state.t < -1.1 && flash !== 'Set') say('Set', 1.2);
       if (!gun && state.t >= 0) { gun = true; say('GO!', .8); beep(1200, .2, .12, 'sawtooth'); }
     }
@@ -146,11 +166,11 @@ function frame(now) {
     if (state.me.finish !== null && flashT <= 0) say(`${ord(S.place(state))}!`, 3);
     hud();
     if (state.over) finish();
-  } else { state.me.x = (state.me.x + dt * 5) % (state.race.len * .9); state.me.v = 6; view.phase += dt * 7; }
+  } else { state.me.x = (state.me.x + dt * 5) % (state.len * .9); state.me.v = 6; view.phase += dt * 7; }
   flashT -= dt; $('msg').textContent = flashT > 0 ? flash : '';
   scene(g, W, H, state, view);
   requestAnimationFrame(frame);
 }
 // testing helper: peek at the race, or unlock the ladder
-window.__lap = { get state() { return state; }, start, foot, kick: doKick, unlock() { RACES.forEach(r => { save.medals[r.id] ??= 3; }); store(); ladder(); } };
+window.__lap = { get state() { return state; }, start, foot, jump: doJump, unlock() { RACES.forEach(r => { save.medals[r.id] ??= 3; }); store(); ladder(); } };
 title(); requestAnimationFrame(frame);
