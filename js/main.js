@@ -1,6 +1,6 @@
 import { RACES, PERKS, ENDING, RESULT_LINES } from './content.js';
 import * as S from './sim.js';
-import { render, TARGET } from './draw.js';
+import { render } from './draw.js';
 
 const $ = id => document.getElementById(id), g = $('c').getContext('2d'), KEY = 'lastLap.v1';
 const clean = d => ({ medals: {}, best: {}, fails: {}, perk: 'roller', sound: true, ...(d && typeof d === 'object' ? d : {}) });
@@ -26,8 +26,8 @@ function beep(f, d = .05, vol = .05, type = 'square') {
 function say(t, sec = 1) { flash = t; flashT = sec; }
 
 function show(html, handlers = {}) {
-  $('screen').innerHTML = `<div class="card">${html}</div>`; $('screen').hidden = false; $('screen').scrollTop = 0;
-  $('quit').hidden = $('pads').hidden = true; flash = ''; mode = 'menu';
+  $('screen').innerHTML = `<div class="card win">${html}</div>`; $('screen').hidden = false; $('screen').scrollTop = 0;
+  $('quit').hidden = $('pads').hidden = true; $('ver').hidden = false; flash = ''; mode = 'menu';
   for (const [id, fn] of Object.entries(handlers)) $(id).onclick = fn;
 }
 function title() {
@@ -58,7 +58,7 @@ function start(i) {
   const r = RACES[i];
   state = S.createRace(r, { perk: save.perk, help: Math.min(3, Math.floor((save.fails[r.id] ?? 0) / 2)), seed: (Date.now() % 9999) + ++tries });
   state.index = i; gun = wasBonk = false; legNow = 0; acc = 0; view.phase = 0; mode = 'race';
-  $('screen').hidden = true; $('quit').hidden = $('pads').hidden = false;
+  $('screen').hidden = true; $('quit').hidden = $('pads').hidden = false; $('ver').hidden = true;
   document.activeElement?.blur();
   say('On your marks', 1.5); beep(330, .15);
 }
@@ -154,9 +154,8 @@ function frame(now) {
   flashT -= dt;
   const shown = flashT > 0 ? flash : '';
   if ($('msg').textContent !== shown) $('msg').textContent = shown;   // for screen readers
-  const quitW = mode === 'race' ? $('quit').getBoundingClientRect().width + 12 : 0;
-  const px = Math.max(1, Math.round(Math.min(W * D, H * D) / TARGET));
-  render(g, $('c').width, $('c').height, state, view, { racing: mode === 'race', flash: shown, reserve: quitW * D / px });
+  const quitW = mode === 'race' ? $('quit').getBoundingClientRect().width + 10 : 0;
+  render(g, $('c').width, $('c').height, state, view, { racing: mode === 'race', flash: shown, reserve: quitW, dpr: D });
   requestAnimationFrame(frame);
 }
 // testing helper: peek at the race, or unlock the ladder

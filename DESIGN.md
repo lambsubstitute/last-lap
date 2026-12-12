@@ -29,7 +29,7 @@ Climb five races, finishing in the top three each time, from parkrun to a triath
 - Before each race, pick one: foam roller (energy), new shoes (speed) or energy gel (recover faster when out of puff).
 
 ## Art
-NES style (6 Dec 2026). Everything is drawn in code at about 180 pixels on the short side of the screen, snapped to an NES-like palette and scaled up with hard pixels (`js/pixel.js`). Scene text and the race HUD use a 3x5 pixel font. Menus use square, chunky borders. The GB kit is plain red, white and blue, with no official badge.
+16-bit style (11 Dec 2026; the NES look before it was too blocky). The scene is drawn in code at about 320 pixels on the short side of the screen, in 15-bit colour like the SNES, and scaled up with hard pixels. Characters and obstacles get a dark one-pixel outline (`js/pixel.js`). Text, names and the HUD are drawn sharp at full screen resolution. Menus are blue gradient windows with white borders. The GB kit is plain red, white and blue, with no official badge.
 
 ## Guesses to confirm
 - Daniel's look (`DANIEL_LOOK`) and the ending words (`ENDING`), in `js/content.js`.

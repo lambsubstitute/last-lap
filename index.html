@@ -7,47 +7,49 @@
 <title>Last Lap</title>
 <link rel="icon" href="data:,">
 <style>
-/* NES look: square corners, black outlines, hard shadows, palette colours from js/pixel.js */
+/* 16-bit look: blue gradient windows with white borders, shaded rounded buttons */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fcfcfc;font-family:"Courier New",ui-monospace,Menlo,monospace;font-weight:700;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#101018;color:#f8f8f8;font-family:"Trebuchet MS","Avenir Next",system-ui,sans-serif;font-weight:700;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 [hidden]{display:none!important}
-button{font:inherit;color:inherit;border:0;cursor:pointer;text-transform:uppercase;letter-spacing:1px}
-button:focus-visible{outline:4px solid #f8b800;outline-offset:2px}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+button:focus-visible{outline:3px solid #f8c830;outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-#quit{position:fixed;top:calc(8px + env(safe-area-inset-top));right:10px;background:#24188c;border:3px solid #000;box-shadow:3px 3px 0 #000;padding:6px 10px;font-size:13px}
+.win{background:linear-gradient(180deg,#3a58c8,#1c2f8a 60%,#142068);border:3px solid #f8f8f8;border-radius:10px;box-shadow:0 0 0 3px #101018,0 6px 0 3px #10101880}
+#quit{position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;padding:7px 12px;font-size:14px}
 #pads{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 12px calc(12px + env(safe-area-inset-bottom));max-width:760px;margin:0 auto;touch-action:none}
-#pads button{touch-action:none;flex:1.3;height:clamp(84px,17vh,130px);background:#0058f8;border:4px solid #000;box-shadow:inset -6px -6px 0 #0000bc,inset 6px 6px 0 #3cbcfc,4px 4px 0 #000;font-size:22px;line-height:1.1}
-#pads #jump{flex:1;background:#f83800;box-shadow:inset -6px -6px 0 #a81000,inset 6px 6px 0 #fca044,4px 4px 0 #000}
-#pads button.on{transform:translate(3px,3px);box-shadow:inset -6px -6px 0 #0000bc,inset 6px 6px 0 #3cbcfc,1px 1px 0 #000}
-#pads #jump.on{box-shadow:inset -6px -6px 0 #a81000,inset 6px 6px 0 #fca044,1px 1px 0 #000}
-#pads #jump:disabled{background:#7c7c7c;box-shadow:inset -6px -6px 0 #000,inset 6px 6px 0 #bcbcbc,4px 4px 0 #000;color:#bcbcbc}
-small{display:block;font-size:12px;opacity:.9;text-transform:none;letter-spacing:0}
+#pads button{touch-action:none;flex:1.3;height:clamp(84px,17vh,130px);border-radius:18px;background:linear-gradient(180deg,#68a8f8,#2f78d8 45%,#1c50a8);border:3px solid #101018;box-shadow:inset 0 3px 0 #ffffff70,0 6px 0 #101018;font-size:22px;font-weight:900;text-shadow:0 2px 0 #101018}
+#pads #jump{flex:1;background:linear-gradient(180deg,#f89878,#e84830 45%,#a82820)}
+#pads button.on{transform:translateY(5px);box-shadow:inset 0 3px 0 #ffffff70,0 1px 0 #101018}
+#pads #jump:disabled{background:linear-gradient(180deg,#c8c8d0,#7c8090);color:#e0e0e0}
+small{display:block;font-size:12px;font-weight:600;opacity:.9;text-shadow:none}
 .screen{position:fixed;inset:0;overflow:auto;display:flex;padding:20px}
-.card{margin:auto;width:100%;max-width:540px;background:#000;border:4px solid #fcfcfc;box-shadow:0 0 0 4px #000,8px 8px 0 4px #00000088;padding:22px;text-align:center}
-h1{font-size:clamp(44px,12vw,72px);line-height:1;margin:0;letter-spacing:4px;text-shadow:5px 5px 0 #f83800}
-h2{margin:0 0 6px;font-size:24px;line-height:1.15;text-transform:uppercase;letter-spacing:1px}
-p{line-height:1.45;margin:10px 0;font-size:15px}
-.dim{color:#bcbcbc}
-.gold{color:#f8b800}
-.btn{display:block;width:100%;background:#f83800;border:4px solid #000;box-shadow:inset -5px -5px 0 #a81000,inset 5px 5px 0 #fca044,4px 4px 0 #fcfcfc44;padding:14px;font-size:18px;margin-top:14px}
-.btn.alt{background:#24188c;box-shadow:inset -5px -5px 0 #000,inset 5px 5px 0 #6888fc,4px 4px 0 #fcfcfc44}
-.race{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#24188c;border:3px solid #6888fc;padding:10px 12px;margin-top:8px;text-transform:none;letter-spacing:0}
-.race b{flex:1}.race:disabled{opacity:.45;cursor:default}
-.badge{display:inline-block;min-width:44px;padding:4px 2px;text-align:center;font-size:13px;border:3px solid #000;background:#7c7c7c;color:#000}
-.b1{background:#f8b800}.b2{background:#bcbcbc}.b3{background:#e45c10}.go{background:#58d854}
+.card{margin:auto;width:100%;max-width:540px;padding:22px;text-align:center}
+h1{font-size:clamp(46px,13vw,76px);line-height:.95;margin:0;font-style:italic;font-weight:900;letter-spacing:-1px;text-shadow:0 4px 0 #101018,3px 4px 0 #101018,-2px 4px 0 #101018;-webkit-text-stroke:2px #101018}
+h2{margin:0 0 6px;font-size:26px;line-height:1.15;font-weight:900;text-shadow:0 3px 0 #101018}
+p{line-height:1.45;margin:10px 0}
+.dim{color:#c8d8ff}
+.gold{color:#f8c830}
+.btn{display:block;width:100%;border-radius:12px;background:linear-gradient(180deg,#f89878,#e84830 45%,#a82820);border:3px solid #101018;box-shadow:inset 0 3px 0 #ffffff60,0 5px 0 #101018;padding:13px;font-weight:900;font-size:19px;margin-top:14px;text-shadow:0 2px 0 #101018}
+.btn:active{transform:translateY(4px);box-shadow:inset 0 3px 0 #ffffff60,0 1px 0 #101018}
+.btn.alt{background:linear-gradient(180deg,#8890e0,#5a48b8 45%,#3a2c88)}
+.race{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#101848b0;border:2px solid #8890e0;border-radius:10px;padding:10px 12px;margin-top:8px}
+.race b{flex:1}.race:disabled{opacity:.5;cursor:default}
+.badge{display:inline-block;min-width:46px;padding:5px 4px;text-align:center;font-size:13px;font-weight:900;border:2px solid #101018;border-radius:8px;background:linear-gradient(180deg,#d0d4e0,#7c8090);color:#101018}
+.b1{background:linear-gradient(180deg,#fff0a0,#f8c830 50%,#c08a10)}.b2{background:linear-gradient(180deg,#ffffff,#b0b8c8 50%,#7c8494)}.b3{background:linear-gradient(180deg,#f8c8a0,#c87838 50%,#8a4a18)}.go{background:linear-gradient(180deg,#c8f8a0,#7cd060 50%,#3a9a48)}
 .perks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
-.perks button{background:#24188c;border:3px solid #6888fc;padding:10px 6px;text-transform:none;letter-spacing:0}
-.perks button[aria-pressed=true]{border-color:#f8b800;background:#503000}
+.perks button{background:#101848b0;border:2px solid #8890e0;border-radius:10px;padding:10px 6px}
+.perks button[aria-pressed=true]{border-color:#f8c830;background:#5a4810c0;box-shadow:0 0 0 2px #f8c830}
 table{width:100%;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}
-td{padding:6px 8px;text-align:left;border-top:2px dashed #7c7c7c}td:last-child{text-align:right}
-tr.me{background:#a81000}
-@media(max-height:480px){#pads button{height:68px;font-size:16px}}
+td{padding:6px 8px;text-align:left;border-top:1px solid #f8f8f840}td:last-child{text-align:right}
+tr.me{background:#e8483070}
+.ver{position:fixed;left:8px;bottom:calc(6px + env(safe-area-inset-bottom));font-size:11px;color:#f8f8f8a0;pointer-events:none}
+@media(max-height:480px){#pads button{height:68px;font-size:17px}}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="The race"></canvas>
-<button id="quit" hidden>Quit</button>
+<button id="quit" class="win" hidden>Quit</button>
 <div id="msg" class="sr" role="status"></div>
 <div id="pads" hidden>
   <button id="L" aria-label="Left foot">LEFT<small>← or A</small></button>
@@ -55,7 +57,19 @@ tr.me{background:#a81000}
   <button id="R" aria-label="Right foot">RIGHT<small>→ or D</small></button>
 </div>
 <div id="screen" class="screen"></div>
-<script type="module" src="js/main.js"></script>
+<div class="ver" id="ver">v261212-1049</div>
+<script type="importmap">
+{
+  "imports": {
+    "./js/content.js": "./js/content.js?v=261212-1049",
+    "./js/draw.js": "./js/draw.js?v=261212-1049",
+    "./js/main.js": "./js/main.js?v=261212-1049",
+    "./js/pixel.js": "./js/pixel.js?v=261212-1049",
+    "./js/sim.js": "./js/sim.js?v=261212-1049"
+  }
+}
+</script>
+<script type="module" src="./js/main.js?v=261212-1049"></script>
 <!-- Visitor counts (GoatCounter: no cookies, no personal data). It ignores file:// and localhost, so local copies and test runs aren't counted. -->
 <script data-goatcounter="https://lambsubstitute.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <!-- Play time (GoatCounter events): one event per visit at 1, 5, 15 and 30 minutes, counting only time the tab is on screen. -->

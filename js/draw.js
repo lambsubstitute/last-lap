@@ -1,15 +1,15 @@
 // All the canvas art. Nothing here changes the race.
 import { DANIEL_LOOK } from './content.js';
 import { legAt, inTransition, raceLen, AIR, place, shownTime, shownDist, fmtTime } from './sim.js';
-import { PAL, quantize, pxText, textWidth } from './pixel.js';
+import { PAL, quantize, outlined } from './pixel.js';
 
 export const M = 46;               // pixels per game metre at scale 1
 
 const SCENES = {
-  park:    { sky: [PAL.sky, PAL.ice], far: PAL.lime, near: PAL.green, ground: PAL.tan, edge: PAL.green, trees: true },
-  mud:     { sky: [PAL.dark, PAL.grey], far: PAL.olive, near: PAL.forest, ground: PAL.cocoa, edge: PAL.forest, trees: true },
-  lake:    { sky: [PAL.sky, PAL.ice], far: PAL.lime, near: PAL.green, ground: PAL.blue, edge: PAL.sand, trees: true },
-  road:    { sky: [PAL.sky, PAL.ice], far: PAL.grey, near: PAL.dark, ground: PAL.dark, edge: PAL.grey, houses: true },
+  park:    { clouds: true, sky: [PAL.sky, PAL.ice], far: PAL.lime, near: PAL.green, ground: PAL.tan, edge: PAL.green, trees: true },
+  mud:     { clouds: true, sky: [PAL.dark, PAL.grey], far: PAL.olive, near: PAL.forest, ground: PAL.cocoa, edge: PAL.forest, trees: true },
+  lake:    { clouds: true, sky: [PAL.sky, PAL.ice], far: PAL.lime, near: PAL.green, ground: PAL.blue, edge: PAL.sand, trees: true },
+  road:    { clouds: true, sky: [PAL.sky, PAL.ice], far: PAL.grey, near: PAL.dark, ground: PAL.dark, edge: PAL.grey, houses: true },
   track:   { sky: [PAL.peach, PAL.sand], far: PAL.lime, near: PAL.green, ground: PAL.orange, edge: PAL.green, lanes: true, crowd: 2 },
   stadium: { sky: [PAL.black, PAL.ink], far: PAL.ink, near: PAL.navy, ground: PAL.crimson, edge: PAL.forest, lanes: true, crowd: 6, lights: true },
 };
@@ -19,7 +19,6 @@ const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.
 export function runner(g, o) {
   const s = o.size, run = Math.min(1, o.speed / 6), sw = Math.sin(o.phase), A = 0.95 * run + 0.06;
   g.save(); g.translate(o.x, o.y); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 1, s * .3, s * .05, 0, 0, 7); g.fill();
   g.translate(0, -Math.abs(Math.cos(o.phase)) * s * .05 * run);
   const lean = .12 * run + (o.tired ? .2 : 0);
   const hip = [0, -s * .5], neck = [Math.sin(lean) * s * .34, -s * .5 - Math.cos(lean) * s * .34];
@@ -65,7 +64,6 @@ function head(g, x, y, r, o, gear) {
 export function swimmer(g, o) {
   const s = o.size, t = o.phase;
   g.save(); g.translate(o.x, o.y); g.lineCap = 'round';
-  g.fillStyle = '#ffffff55'; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(-s * (.35 + i * .18), s * .02, s * .1, s * .025, 0, 0, 7); g.fill(); }
   g.strokeStyle = o.shirt; g.lineWidth = s * .16; g.beginPath(); g.moveTo(-s * .38, -s * .02); g.lineTo(s * .05, -s * .06); g.stroke();
   for (const d of [0, Math.PI]) {           // arms turn over like a windmill
     const a = t + d, up = Math.sin(a) > 0;
@@ -74,13 +72,11 @@ export function swimmer(g, o) {
   }
   g.strokeStyle = o.skin; g.lineWidth = s * .07; g.beginPath(); g.moveTo(-s * .38, -s * .02); g.lineTo(-s * .62, -s * .04 + Math.sin(t * 3) * s * .04); g.stroke();
   head(g, s * .14, -s * .1, s * .095, o, 'cap');
-  g.fillStyle = '#2f7fb8aa'; g.fillRect(-s * .7, 0, s * 1.1, s * .1);
   g.restore();
 }
 export function cyclist(g, o) {
   const s = o.size, t = o.phase, R = s * .2;
   g.save(); g.translate(o.x, o.y); g.lineCap = 'round'; g.lineJoin = 'round';
-  g.fillStyle = '#0003'; g.beginPath(); g.ellipse(0, 1, s * .45, s * .05, 0, 0, 7); g.fill();
   const back = [-s * .32, -R], front = [s * .32, -R], crank = [-s * .02, -R], seat = [-s * .14, -s * .55], bars = [s * .24, -s * .58];
   g.strokeStyle = '#222'; g.lineWidth = s * .025;
   for (const w of [back, front]) { g.beginPath(); g.arc(w[0], w[1], R, 0, 7); g.stroke(); for (let i = 0; i < 3; i++) { const a = -o.wheel + i * 2.1; g.beginPath(); g.moveTo(w[0], w[1]); g.lineTo(w[0] + Math.cos(a) * R, w[1] + Math.sin(a) * R); g.stroke(); } }
@@ -130,11 +126,24 @@ function scene(g, W, H, state, view) {
   const tilt = .8 * Math.min(1, W / 700), slant = y => (mid - y) * tilt;
   const n = state.rivals.length + 1, laneY = l => top + 8 * k + (bot - top) * (l + .85) / n;
   const px = M * k * view.zoom, cam = me.x - (W * .27 - slant(laneY(n - 1))) / px, sx = x => (x - cam) * px;
-  let gr = g.createLinearGradient(0, 0, 0, top); gr.addColorStop(0, sc.sky[0]); gr.addColorStop(1, sc.sky[1]);
+  // text is drawn later at full screen resolution, so it stays sharp
+  const labels = view.labels = [];
+  const label = (text, x, y, o = {}) => labels.push({ text, x, y, size: 11, align: 'center', col: PAL.white, outline: true, ...o });
+  let gr = g.createLinearGradient(0, 0, 0, top);
+  gr.addColorStop(0, sc.sky[0]); gr.addColorStop(.75, sc.sky[1]); gr.addColorStop(1, sc.sky[1]);
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
 
   const strip = (par, gap, fn) => { const o = cam * px * par, n0 = Math.floor(o / gap) - 1, n1 = Math.ceil((o + W) / gap) + 1; for (let n = n0; n <= n1; n++) fn(n * gap - o, n); };
-  strip(.08, 260, (x, n) => { g.fillStyle = sc.far; g.beginPath(); g.ellipse(x, top, 220, 70 + 70 * hash(n), 0, Math.PI, 0); g.fill(); });
+  if (sc.clouds) strip(.03, 210 * k, (x, n) => {   // puffy clouds, lit from above
+    const y = top * (.15 + .35 * hash(n * 3)), r = (14 + 10 * hash(n)) * k;
+    g.fillStyle = '#d8e8f8'; for (const [dx, dy, rr] of [[-1.1, .25, .8], [0, 0, 1], [1.1, .3, .75]]) { g.beginPath(); g.arc(x + dx * r, y + dy * r, rr * r, 0, 7); g.fill(); }
+    g.fillStyle = '#ffffff'; for (const [dx, dy, rr] of [[-1.1, .1, .6], [0, -.2, .8], [1.1, .15, .55]]) { g.beginPath(); g.arc(x + dx * r, y + dy * r, rr * r, 0, 7); g.fill(); }
+  });
+  strip(.08, 260 * k, (x, n) => {   // far hills with a lit top edge
+    const hh = (70 + 70 * hash(n)) * k;
+    g.fillStyle = sc.far; g.beginPath(); g.ellipse(x, top, 220 * k, hh, 0, Math.PI, 0); g.fill();
+    g.fillStyle = '#ffffff22'; g.beginPath(); g.ellipse(x - 20 * k, top - hh * .1, 180 * k, hh * .88, 0, Math.PI * 1.05, Math.PI * 1.6); g.fill();
+  });
   if (sc.crowd) {
     const rows = sc.crowd, rh = 19 * k;
     g.fillStyle = sc.near; g.fillRect(0, top - rows * rh - 26 * k, W, rows * rh + 26 * k);
@@ -149,16 +158,22 @@ function scene(g, W, H, state, view) {
     if (sc.houses) {
       const hh = (70 + 70 * h) * k, w = 130 * k; g.fillStyle = [PAL.cocoa, PAL.tan, PAL.lilac, PAL.peach][Math.floor(h * 4)]; g.fillRect(x, top - hh, w, hh);
       g.fillStyle = PAL.maroon; g.beginPath(); g.moveTo(x - 6, top - hh); g.lineTo(x + w / 2, top - hh - 34 * k); g.lineTo(x + w + 6, top - hh); g.fill();
-      g.fillStyle = PAL.sand; for (let i = 0; i < 3; i++) g.fillRect(x + (16 + i * 40) * k, top - hh + 16 * k, 20 * k, 24 * k);
+      g.fillStyle = '#00000020'; g.fillRect(x + w - 14 * k, top - hh, 14 * k, hh);   // shaded side
+      for (let i = 0; i < 3; i++) { g.fillStyle = PAL.ink; g.fillRect(x + (16 + i * 40) * k, top - hh + 16 * k, 20 * k, 24 * k); g.fillStyle = PAL.ice; g.fillRect(x + (16 + i * 40) * k, top - hh + 16 * k, 9 * k, 11 * k); }
     } else if (sc.trees) {
       g.fillStyle = PAL.umber; g.fillRect(x - 6 * k, top - 60 * k, 12 * k, 60 * k);
-      g.fillStyle = sc.near; g.beginPath(); g.arc(x, top - (80 + 30 * h) * k, (38 + 18 * h) * k, 0, 7); g.arc(x + 26 * k, top - 70 * k, 30 * k, 0, 7); g.fill();
+      const ty = top - (80 + 30 * h) * k, tr = (38 + 18 * h) * k;
+      g.fillStyle = sc.near; g.beginPath(); g.arc(x, ty, tr, 0, 7); g.arc(x + 26 * k, top - 70 * k, 30 * k, 0, 7); g.fill();
+      g.fillStyle = '#ffffff26'; g.beginPath(); g.arc(x - tr * .25, ty - tr * .25, tr * .6, 0, 7); g.fill();   // highlight
+      g.fillStyle = '#00000022'; g.beginPath(); g.arc(x + 26 * k, top - 62 * k, 24 * k, 0, 7); g.fill();
     }
   });
   if (sc.lights) strip(.2, 420, x => { g.fillStyle = PAL.dark; g.fillRect(x, 0, 6, top * .5); g.fillStyle = PAL.white; g.fillRect(x - 32, top * .06, 70, 24); });
 
   // ground: each leg has its own surface
   g.fillStyle = sc.edge; g.fillRect(0, top, W, H - top);
+  g.fillStyle = '#ffffff30'; g.fillRect(0, top, W, Math.max(1, 2 * k));
+  g.fillStyle = '#00000024'; strip(1, 34 * k, (x, n) => { if (n % 2) g.fillRect(x, bot, 34 * k, H - bot); });   // mown stripes
   for (const leg of race._legs) {
     const a = Math.max(0, sx(leg.from)), b = Math.min(W, sx(leg.to)); if (b <= a) continue;
     const surf = { swim: SCENES.lake, bike: SCENES.road, run: SCENES[race.scene] }[leg.sport];
@@ -168,7 +183,7 @@ function scene(g, W, H, state, view) {
   for (const t of race.terrain ?? []) {
     const a = sx(t.from), b = sx(t.to); if (b < 0 || a > W) continue;
     g.fillStyle = { mud: PAL.brown, hill: '#ffffff20', down: '#ffffff12', wind: '#ffffff18' }[t.type]; g.fillRect(a, top + 8 * k, b - a, bot - top);
-    pxText(g, { mud: 'MUD', hill: 'UPHILL ▲', down: 'DOWNHILL ▼', wind: 'HEADWIND' }[t.type], Math.max(a, 2) + 3, top + 4, { outline: PAL.black });
+    label({ mud: 'MUD', hill: 'UPHILL ▲', down: 'DOWNHILL ▼', wind: 'HEADWIND' }[t.type], Math.max(a, 2) + 4, top + 6 * k + 6, { size: 12, align: 'left' });
   }
   const now = (race.terrain ?? []).find(t => me.x >= t.from && me.x < t.to)?.type;
   g.strokeStyle = sc.lanes && myLeg.sport === 'run' ? '#fffb' : '#ffffff38'; g.lineWidth = 2 * k;
@@ -177,12 +192,12 @@ function scene(g, W, H, state, view) {
   for (let m = len / 10; m < len - 1; m += len / 10) {
     const x = sx(m); if (x < -60 || x > W + 60) continue;
     g.fillStyle = '#fff'; g.fillRect(x, top - 34 * k, 4, 42 * k); g.fillStyle = '#d8342b'; g.fillRect(x, top - 38 * k, 44 * k, 20 * k);
-    pxText(g, `${Math.round(m / len * 100)}%`, x + 2, top - 37 * k + 2);
+    label(`${Math.round(m / len * 100)}%`, x + 22 * k, top - 28 * k, { size: 10, outline: false });
   }
   const banner = (m, text, col = '#d8342b') => {
     const x = sx(m); if (x < -300 || x > W + 300) return;
     g.fillStyle = col; g.fillRect(x - 70 * k, top - 100 * k, 140 * k, 36 * k); g.fillStyle = '#eee'; g.fillRect(x - 70 * k, top - 64 * k, 6, 72 * k); g.fillRect(x + 66 * k, top - 64 * k, 6, 72 * k);
-    pxText(g, text, x, top - 98 * k + 2, { align: 'center' });
+    label(text, x, top - 82 * k, { size: 13, outline: false });
   };
   const line = m => { const x = sx(m); if (x < -300 || x > W + 300) return; for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#111' : '#fff'; g.fillRect(x + j * 8 * k + slant(top + (bot - top) * (i + .5) / 12), top + 8 * k + (bot - top) * i / 12, 8 * k, (bot - top) / 12); } };
   line(0); line(len); banner(len, 'FINISH');
@@ -197,7 +212,7 @@ function scene(g, W, H, state, view) {
   const zs = Math.sqrt(view.zoom);
   for (const o of all) {
     const y = laneY(o.lane), size = 96 * k * zs * (.82 + .35 * o.lane / n);
-    for (const ob of obs) obstacle(g, ob.type, sx(ob.x) + slant(y), y, size);
+    for (const ob of obs) outlined(g, sx(ob.x) + slant(y), y, size, c => obstacle(c, ob.type, 0, 0, size), '#10101880');
     const b = o.me ? me : o.r, x = sx(b.x) + slant(y);
     if (x < -90 || x > W + 90) continue;
     const leg = legAt(race, b.x), lift = b.air > 0 ? Math.sin(Math.PI * (1 - b.air / AIR)) * size * (leg.sport === 'bike' ? .22 : .38) : 0;
@@ -206,88 +221,126 @@ function scene(g, W, H, state, view) {
       : { shirt: o.r.shirt, skin: SKINS[Math.floor(hash(o.r.i + len) * 4)], hair: HAIRS[Math.floor(hash(o.r.i + 5) * 4)], shoe: '#fff', cap: o.r.shirt, frame: '#555' };
     const trip = b.stumble > .4 && !(o.me && me.foot && me.stumble < .4);
     const phase = o.me ? view.phase : b.x * 1.45 + o.r.i;
-    if (o.me) { g.fillStyle = '#ffd23f88'; g.beginPath(); g.ellipse(x, y, size * .4, size * .09, 0, 0, 7); g.fill(); }
-    g.save(); g.translate(x, y - lift); if (trip) g.rotate(.5);
+    const swim = leg.sport === 'swim', bike = leg.sport === 'bike' && !inTransition(race, b.x);
+    if (!swim) { g.fillStyle = '#00000038'; g.beginPath(); g.ellipse(x, y + 1, size * (bike ? .45 : .3) * (1 - lift / size), size * .05, 0, 0, 7); g.fill(); }
+    if (o.me) { g.strokeStyle = PAL.gold; g.lineWidth = 1; g.beginPath(); g.ellipse(x, y + 1, size * .42, size * .1, 0, 0, 7); g.stroke(); }
     const fig = { x: 0, y: 0, size, phase, speed: b.v, ...look };
-    if (leg.sport === 'swim') swimmer(g, { ...fig, phase: phase * 1.6 });
-    else if (leg.sport === 'bike' && !inTransition(race, b.x)) cyclist(g, { ...fig, phase: phase * .45, wheel: b.x * 2.2 });
-    else runner(g, { ...fig, speed: Math.min(b.v, 7) });
-    g.restore();
+    outlined(g, x, y - lift, size, c => {
+      if (trip) c.rotate(.5);
+      if (swim) swimmer(c, { ...fig, phase: phase * 1.6 });
+      else if (bike) cyclist(c, { ...fig, phase: phase * .45, wheel: b.x * 2.2 });
+      else runner(c, { ...fig, speed: Math.min(b.v, 7) });
+    });
+    if (swim) { g.fillStyle = '#2f78d8b0'; g.fillRect(x - size * .75, y, size * 1.2, size * .12); g.fillStyle = '#ffffffa0'; for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(x - size * (.4 + i * .18), y + 1, size * .09, size * .025, 0, 0, 7); g.fill(); } }
     const ty = y - lift - size * (leg.sport === 'swim' ? .35 : 1.1);
-    if (view.racing) pxText(g, o.me ? 'DANIEL' : o.r.name, x, ty - 6, { col: o.me ? PAL.gold : PAL.white, align: 'center', outline: PAL.black });
+    if (view.racing) label(o.me ? 'DANIEL' : o.r.name, x, ty - 4, { size: o.me ? 14 : 12, col: o.me ? PAL.gold : PAL.white });
   }
   // warn about the next obstacle before it comes on screen
   const next = (race.obstacles ?? []).find(o => o.x > me.x);
   if (next && me.finish === null) {
     const secs = (next.x - me.x) / Math.max(me.v, 1), x = sx(next.x) + slant(laneY(n - 1));
-    if (secs < 2.5 && x > W - 4) { const y = laneY(n - 1) - 18; g.fillStyle = PAL.gold; g.fillRect(W - 9, y, 7, 9); pxText(g, '!', W - 7, y + 2, { col: PAL.black }); }
+    if (secs < 2.5 && x > W - 4) { const y = laneY(n - 1) - 24 * k; g.fillStyle = PAL.black; g.fillRect(W - 15, y - 1, 13, 16); g.fillStyle = PAL.gold; g.fillRect(W - 14, y, 11, 14); label('!', W - 8.5, y + 7, { size: 13, col: PAL.black, outline: false }); }
   }
   if (now === 'wind') { g.strokeStyle = '#ffffff88'; g.lineWidth = 2; for (let i = 0; i < 16; i++) { const x = W - ((view.time * (500 + i * 17) + i * 197) % (W + 200)), y = H * .2 + (i * 61 % (H * .6)); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 70, y); g.stroke(); } }
 }
 
-// The whole frame: draw small, add the HUD, snap to the palette, then blow it up with hard pixels.
+// The whole frame: draw the scene small with 15-bit colour, scale it up with hard pixels,
+// then draw the text and HUD sharp at full screen resolution.
 const off = typeof document !== 'undefined' ? document.createElement('canvas') : null;
 const og = off?.getContext('2d', { willReadFrequently: true });
 if (og) {   // thin lines vanish at this size, so nothing is drawn thinner than one pixel
   const lw = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'lineWidth');
   Object.defineProperty(og, 'lineWidth', { get() { return lw.get.call(this); }, set(v) { lw.set.call(this, Math.max(1, v)); } });
 }
-export const TARGET = 180;   // low-res pixels along the short side of the screen
+export const TARGET = 320;   // low-res pixels along the short side of the screen
+const FONT = '"Trebuchet MS", "Avenir Next", system-ui, sans-serif';
 
+// ui: { racing, flash, reserve (CSS px kept clear for the Quit button), dpr }
 export function render(ctx, Wd, Hd, state, view, ui) {
   const p = Math.max(1, Math.round(Math.min(Wd, Hd) / TARGET)), lw = Math.ceil(Wd / p), lh = Math.ceil(Hd / p);
   if (off.width !== lw || off.height !== lh) { off.width = lw; off.height = lh; }
   og.setTransform(1, 0, 0, 1, 0, 0); og.imageSmoothingEnabled = false;
   view.racing = ui.racing;
   scene(og, lw, lh, state, view);
-  if (ui.racing) hud(og, lw, lh, state, ui);
-  if (ui.flash) {
-    const s = Math.max(1, Math.min(3, Math.floor(lw * .92 / (ui.flash.length * 4))));
-    pxText(og, ui.flash, lw / 2, lh * .3, { s, align: 'center', outline: PAL.black });
-  }
   og.putImageData(quantize(og.getImageData(0, 0, lw, lh)), 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, lw * p, lh * p);
+  // from here on, draw in low-res units but at full sharpness; css converts CSS px to those units
+  ctx.setTransform(p, 0, 0, p, 0, 0);
+  const css = ui.dpr / p;
+  for (const l of view.labels) text(ctx, l.text, l.x, l.y, { ...l, size: l.size * css });
+  if (ui.racing) hud(ctx, lw, lh, state, ui, css);
+  if (ui.flash) {
+    let size = 30 * css; ctx.font = `900 ${size}px ${FONT}`;
+    size = Math.min(size, size * lw * .9 / ctx.measureText(ui.flash).width);
+    text(ctx, ui.flash, lw / 2, lh * .32, { size, weight: 900, col: PAL.white, shadow: true });
+  }
   return p;
 }
 
-const ord = n => n + (['TH', 'ST', 'ND', 'RD'][n] ?? 'TH');
-function bar(g, x, y, w, h, frac, col) {
-  g.fillStyle = PAL.black; g.fillRect(x - 1, y - 1, w + 2, h + 2);
-  g.fillStyle = PAL.ink; g.fillRect(x, y, w, h);
-  g.fillStyle = col; g.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, frac))), h);
+function text(g, str, x, y, { size, col = PAL.white, align = 'center', outline = true, weight = 800, shadow = false }) {
+  g.font = `${weight} ${size}px ${FONT}`; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  if (shadow) { g.fillStyle = PAL.black; g.fillText(str, x + size * .08, y + size * .08); }
+  if (outline || shadow) { g.strokeStyle = PAL.black; g.lineWidth = Math.max(size * .22, .5); g.strokeText(str, x, y); }
+  g.fillStyle = col; g.fillText(str, x, y);
 }
-function hud(g, W, H, state, ui) {
-  const { me, race } = state, x0 = 4, w = W - 8, right = W - ui.reserve - 6;
-  const panel = (x, y, ww, hh) => { g.fillStyle = PAL.black; g.fillRect(x - 2, y - 2, ww + 4, hh + 4); g.fillStyle = PAL.ink; g.fillRect(x - 1, y - 1, ww + 2, hh + 2); };
+
+const ord = n => n + (['th', 'st', 'nd', 'rd'][n] ?? 'th');
+function box(g, x, y, w, h, u) {
+  g.fillStyle = '#101830d8'; g.beginPath(); g.roundRect(x, y, w, h, 4 * u); g.fill();
+  g.strokeStyle = '#f8f8f8c0'; g.lineWidth = 1.5 * u; g.stroke();
+}
+function bar(g, x, y, w, h, frac, col, u) {
+  g.fillStyle = PAL.ink; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill();
+  if (frac > 0) {
+    const fw = Math.max(h, w * Math.min(1, frac));
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.25, col); gr.addColorStop(1, col);
+    g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, fw, h, h / 2); g.fill();
+  }
+  g.strokeStyle = PAL.black; g.lineWidth = 1.5 * u; g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.stroke();
+}
+// u: low-res units per CSS pixel
+function hud(g, W, H, state, ui, u) {
+  const { me, race } = state, pad = 8 * u, x0 = pad, right = W - ui.reserve * u - pad;
   const pl = ord(place(state)), clock = fmtTime(shownTime(race, me.finish ?? state.t));
-  panel(x0, 4, textWidth(pl, 2), 10); pxText(g, pl, x0, 4, { s: 2, col: PAL.gold });
-  const cx = x0 + textWidth(pl, 2) + 8;
-  panel(cx, 4, textWidth(clock, 2), 10); pxText(g, clock, cx, 4, { s: 2 });
   const { leg, m } = shownDist(race, me.x), many = race.legs.length > 1, km = leg.shownM >= 10000;
   const f = v => km ? (v / 1000).toFixed(1) : Math.round(v);
-  const dist = `${many ? { swim: 'SWIM', bike: 'BIKE', run: 'RUN' }[leg.sport] + ' ' : ''}${f(m)}/${f(leg.shownM)}${km ? 'KM' : 'M'}`;
-  const dx = Math.min(right - textWidth(dist), cx + textWidth(clock, 2) + 8);
-  if (dx > cx + textWidth(clock, 2) + 4) { panel(dx, 7, textWidth(dist), 5); pxText(g, dist, dx, 7); }
-  else { panel(x0, 18, textWidth(dist), 5); pxText(g, dist, x0, 18); }
-  let y = dx > cx + textWidth(clock, 2) + 4 ? 20 : 27;
+  const dist = `${many ? { swim: 'Swim', bike: 'Bike', run: 'Run' }[leg.sport] + ' · ' : ''}${f(m)} / ${f(leg.shownM)} ${km ? 'km' : 'm'}`;
+  const chip = (str, x, y, size, col) => {
+    g.font = `900 ${size}px ${FONT}`; const w = g.measureText(str).width + 14 * u, h = size + 10 * u;
+    box(g, x, y, w, h, u); text(g, str, x + w / 2, y + h / 2 + size * .04, { size, col, weight: 900, outline: false });
+    return w;
+  };
+  let x = x0, y = pad;
+  x += chip(pl, x, y, 26 * u, PAL.gold) + 6 * u;
+  x += chip(clock, x, y, 21 * u, PAL.white) + 6 * u;
+  g.font = `900 ${15 * u}px ${FONT}`;
+  const dw = g.measureText(dist).width + 14 * u;
+  if (x + dw <= right) chip(dist, x, y + 5 * u, 15 * u, PAL.ice), y += 36 * u + 6 * u;
+  else { y += 36 * u + 6 * u; chip(dist, x0, y, 15 * u, PAL.ice); y += 25 * u + 6 * u; }
+  const w = W - 2 * pad, bh = 18 * u;
   const e = Math.min(1, me.energy / 100);
-  bar(g, x0, y, w, 7, e, e > .4 ? PAL.lime : e > .18 ? PAL.peach : PAL.red);
-  const elabel = me.bonk ? 'OUT OF PUFF! SLOW DOWN' : me.drafting && leg.sport === 'bike' ? 'TOO CLOSE! PASS OR DROP BACK' : me.drafting ? 'TUCKED IN, SAVING PUFF' : 'ENERGY';
-  pxText(g, elabel, x0 + 2, y + 1, { outline: PAL.black });
-  y += 10;
+  bar(g, x0, y, w, bh, e, e > .4 ? PAL.lime : e > .18 ? PAL.peach : PAL.red, u);
+  const elabel = me.bonk ? 'Out of puff! Slow down' : me.drafting && leg.sport === 'bike' ? 'Too close! Pass or drop back' : me.drafting ? 'Tucked in, saving puff' : 'Energy';
+  text(g, elabel, x0 + 8 * u, y + bh / 2 + u * .5, { size: 12.5 * u, align: 'left' });
+  y += bh + 6 * u;
   // tap speed: blue slow, greens good, orange and red too hot
   const zones = [[0, 2.5, PAL.navy], [2.5, 3.5, PAL.forest], [3.5, 4.5, PAL.green], [4.5, 5.25, PAL.olive], [5.25, 7, PAL.crimson]];
-  bar(g, x0, y, w, 7, 0, PAL.ink);
-  for (const [a, b, c] of zones) { g.fillStyle = c; g.fillRect(x0 + Math.round(w * a / 7), y, Math.round(w * (b - a) / 7), 7); }
-  const nx = x0 + Math.round(Math.min(1, me.cad / 7) * (w - 2));
-  g.fillStyle = PAL.white; g.fillRect(nx, y - 1, 2, 9);
-  const what = { swim: 'STROKE', bike: 'PEDAL', run: 'FOOT' }[leg.sport];
-  pxText(g, state.t < 4 ? 'TAP SPEED: GREEN IS GOOD' : me.cad > 5.25 ? `${what} SPEED: TOO HOT` : me.rhythm > .75 ? `${what} SPEED: SMOOTH` : `${what} SPEED: KEEP IT EVEN`, x0 + 2, y + 1, { outline: PAL.black });
-  y += 10;
+  g.save(); g.beginPath(); g.roundRect(x0, y, w, bh, bh / 2); g.clip();
+  for (const [a, b, c] of zones) { g.fillStyle = c; g.fillRect(x0 + w * a / 7, y, w * (b - a) / 7 + 1, bh); }
+  g.fillStyle = '#ffffff30'; g.fillRect(x0, y, w, bh * .3);
+  g.restore();
+  g.strokeStyle = PAL.black; g.lineWidth = 1.5 * u; g.beginPath(); g.roundRect(x0, y, w, bh, bh / 2); g.stroke();
+  const nx = x0 + Math.min(1, me.cad / 7) * w;
+  g.fillStyle = PAL.white; g.strokeStyle = PAL.black; g.lineWidth = u; g.beginPath(); g.roundRect(nx - 2.5 * u, y - 3 * u, 5 * u, bh + 6 * u, 2 * u); g.fill(); g.stroke();
+  const what = { swim: 'Stroke', bike: 'Pedal', run: 'Foot' }[leg.sport];
+  text(g, state.t < 4 ? 'Tap speed: green is good' : me.cad > 5.25 ? `${what} speed: too hot` : me.rhythm > .75 ? `${what} speed: smooth` : `${what} speed: keep it even`, x0 + 8 * u, y + bh / 2 + u * .5, { size: 12.5 * u, align: 'left' });
+  y += bh + 10 * u;
   // route map: one strip per leg, a dot per runner
-  for (const l of race._legs) { g.fillStyle = { swim: PAL.blue, bike: PAL.dark, run: PAL.ink }[l.sport]; g.fillRect(x0 + Math.round(w * l.from / state.len), y, Math.ceil(w * (l.to - l.from) / state.len), 3); }
-  for (const r of state.rivals) { g.fillStyle = r.shirt; g.fillRect(x0 + Math.round(Math.min(1, r.x / state.len) * (w - 3)), y - 1, 3, 5); }
-  g.fillStyle = PAL.black; g.fillRect(x0 + Math.round(Math.min(1, me.x / state.len) * (w - 5)) - 1, y - 3, 7, 9);
-  g.fillStyle = PAL.gold; g.fillRect(x0 + Math.round(Math.min(1, me.x / state.len) * (w - 5)), y - 2, 5, 7);
+  const mh = 6 * u;
+  for (const l of race._legs) { g.fillStyle = { swim: PAL.blue, bike: PAL.dark, run: PAL.ink }[l.sport]; g.fillRect(x0 + w * l.from / state.len, y, w * (l.to - l.from) / state.len, mh); }
+  g.strokeStyle = PAL.black; g.lineWidth = u; g.strokeRect(x0, y, w, mh);
+  const dot = (frac, r, col) => { g.fillStyle = col; g.strokeStyle = PAL.black; g.lineWidth = u; g.beginPath(); g.arc(x0 + Math.min(1, frac) * w, y + mh / 2, r, 0, 7); g.fill(); g.stroke(); };
+  for (const r of state.rivals) dot(r.x / state.len, 3.5 * u, r.shirt);
+  dot(me.x / state.len, 5.5 * u, PAL.gold);
 }
